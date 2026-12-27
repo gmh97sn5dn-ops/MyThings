@@ -1,4 +1,4 @@
-/* Reads calendar files (iCalendar). Runs in the browser; the text comes from the relay or a file. */
+/* Reads calendar files (iCalendar). Runs in the browser; the text comes from the calendar job or a file. */
 import ICAL from './ical.js';
 const DAY = 864e5;
 const p2 = n => String(n).padStart(2, '0'), ymd = t => `${t.year}-${p2(t.month)}-${p2(t.day)}`;

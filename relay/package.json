@@ -1,8 +1,0 @@
-{
-  "name": "mythings-relay",
-  "private": true,
-  "type": "module",
-  "scripts": { "deploy": "wrangler deploy" },
-  "devDependencies": { "wrangler": "4.177.0" },
-  "cloudflare": { "bindings": { "RELAY_KEY": { "description": "The key shown in MyThings under Settings, Calendars. Copy it from there and paste it here." } } }
-}

@@ -18,19 +18,25 @@ A slim getting-things-done app for one person: inbox, diary, planned tasks and p
 | `model.js` | The data and all rules: due times, views, merging, calendar file |
 | `crypto.js` | Encryption |
 | `vault.js`, `store.js` | Saving and locking on the device |
-| `sync.js` | GitHub sync, appointments, calendar link |
+| `github.js`, `sync.js` | GitHub sync, appointments, calendar link |
 | `app.js`, `style.css` | The screen |
 | `sw.js` | Offline use and updates |
 | `appointments.js`, `ical.js` | Reading calendar files |
-| `relay/` | The calendar relay |
+| `fetcher.js`, `calendar-job.mjs`, `nacl.js` | Reading calendar links through the private repository |
 
-`ical.js` is [ical.js](https://github.com/kewisch/ical.js) 2.2.1, licence MPL-2.0.
+`ical.js` is [ical.js](https://github.com/kewisch/ical.js) 2.2.1, licence MPL-2.0. `nacl.js` is [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) 1.0.3 (public domain) with BLAKE2b from [blakejs](https://github.com/dcposch/blakejs) 1.2.1 (MIT).
 
-## Calendar relay
+## Reading calendars
 
-Google and Apple do not let web pages read calendar links. `relay/` is a small Cloudflare Worker that fetches them for the app. It runs in your own Cloudflare account and stores no addresses and no appointments. It answers only with the right key, only to the app's own site, and only with calendars. The key and the addresses are in your encrypted file. The app's settings lead through the setup:
+Google and Apple do not let web pages read calendar links, so your private repository does it. The app installs a small job there (`calendar-job.mjs`, as a GitHub Actions workflow) and a random key as a repository secret. When you refresh, and once an hour while the app is open, this happens:
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gmh97sn5dn-ops/MyThings/tree/main/relay)
+1. The app saves the calendar addresses in `calendars/`, encrypted with that key. This starts the job.
+2. The job decrypts them, reads the calendars, keeps only times and titles, and saves the answer encrypted. It prints nothing about them.
+3. The app decrypts the answer and shows the appointments.
+
+While the job runs, GitHub's machine handles the addresses and appointments unencrypted. The access key needs these repository permissions: Contents, Secrets and Workflows (read and write). Each run counts against the free Actions minutes of the account.
+
+If you change `calendar-job.mjs`, raise `VERSION` in `fetcher.js`. The app then updates the job in the private repository.
 
 ## Releasing
 

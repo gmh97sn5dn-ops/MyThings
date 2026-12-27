@@ -1,19 +1,11 @@
 /* Keeps your devices together through your private GitHub repository. Only encrypted data leaves this device,
    except for the calendar link (shortened titles and times), if you switch it on.
-   files/<id>.json   one file with its tasks and appointments, encrypted. Its name and user name are readable. */
-import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
-import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile } from './model.js';
+   files/<id>.json   one file with its tasks and appointments, encrypted. Its name and user name are readable.
+   calendars/        requests and answers of the calendar job (fetcher.js), encrypted */
+import { gh, why, put, list, blob } from './github.js'; import * as fetcher from './fetcher.js'; import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
+import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile, uid } from './model.js';
 export const state = { text: '', bad: false, box: null, gone: false, on() { }, events: new Map() };
 const tell = (text, bad = false) => { state.text = text; state.bad = bad; state.on() };
-export async function gh(conf, path, { method = 'GET', body, raw } = {}) {
-  const r = await fetch('https://api.github.com' + path, { method, cache: 'no-store', signal: AbortSignal.timeout(60000), headers: { Authorization: 'Bearer ' + conf.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: body && JSON.stringify(body) });
-  if (!r.ok) throw Object.assign(Error('GitHub answered ' + r.status), { status: r.status });
-  return raw ? r.text() : r.status === 204 ? null : r.json();
-}
-const why = e => ({ 401: 'GitHub does not accept this access key. It may have expired.', 403: 'The access key is not allowed to do this. It needs "Contents: Read and write".', 404: 'Repository not found, or the access key does not cover it.' })[e.status] || (e.status || !(e instanceof TypeError || /Abort|Timeout/.test(e.name)) ? e.message : 'No connection to GitHub right now.');
-const put = (conf, path, text, sha, message) => gh(conf, `/repos/${conf.repo}/contents/${path}`, { method: 'PUT', body: { message, content: c.b64(new TextEncoder().encode(text)), sha } });
-const list = async conf => { try { return new Map((await gh(conf, `/repos/${conf.repo}/git/trees/HEAD?recursive=1`)).tree.filter(x => x.type === 'blob').map(x => [x.path, x.sha])) } catch (e) { if (e.status === 409) return new Map(); throw e } }; // 409: still empty
-const blob = async (conf, sha) => JSON.parse(await gh(conf, `/repos/${conf.repo}/git/blobs/${sha}`, { raw: true }));
 
 /* First step of connecting: checks the key. "files" are the MyThings files that are already there. */
 const FIRST = 'data.json'; // the only file before 0.3
@@ -27,7 +19,7 @@ export async function look(repo, token, withFiles) {
   } catch (e) { throw Error(why(e)) }
 }
 export async function removeRemote(conf, path) {
-  try { const files = await list(conf), names = path === FIRST ? [FIRST, 'public-key.json'] : [path]; for (const p of names) if (files.has(p)) await gh(conf, `/repos/${conf.repo}/contents/${p}`, { method: 'DELETE', body: { message: 'Delete file', sha: files.get(p) } }) } catch (e) { throw Error(why(e)) }
+  try { const files = await list(conf), names = path === FIRST ? [FIRST, 'public-key.json'] : [path, ...fetcher.paths(path.slice(6, -5))]; for (const p of names) if (files.has(p)) await gh(conf, `/repos/${conf.repo}/contents/${p}`, { method: 'DELETE', body: { message: 'Delete file', sha: files.get(p) } }); if (path !== FIRST) await fetcher.dropSecret(conf, path.slice(6, -5)) } catch (e) { throw Error(why(e)) }
 }
 const pathOf = me => `files/${me.lock.id}.json`;
 /* Deletes the open file for good: its calendar link, the copy on GitHub and the one on this device */
@@ -68,28 +60,45 @@ export function readCalendars() {
   state.events = events;
   for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, at: e.start, allDay: !!e.allDay, title: e.title } }) }
 }
-export function keepCalendar(id, name, text) { // a calendar file as text
+export function keepCalendar(id, name, text, mark) { // a calendar file as text
   let events; try { events = appointments(text, id) } catch { throw Error(name + ': this calendar could not be read.') }
-  vault.setMeta('cal:' + id, { name, read: new Date().toISOString(), events }); readCalendars(); vault.on.outside(); vault.on.change();
+  vault.setMeta('cal:' + id, { name, read: new Date().toISOString(), events, mark }); readCalendars(); vault.on.outside(); vault.on.change();
 }
-/* Your calendar addresses and the relay are part of the encrypted data: "sources" = [{id,name,url}], "relay" = {url,key}.
-   Google and Apple do not let web pages read calendar links, so the relay (relay/worker.js) fetches them. It stores nothing. */
+/* Your calendar addresses are part of the encrypted data: "sources" = [{id,name,url}]. Google and Apple do not let web pages
+   read calendar links, so a job in your private repository fetches them (fetcher.js). "job" = {repo,key,version} is its setup,
+   "asked" the time of the last request from any device. */
 export const sources = () => vault.meta('sources') ?? [];
-export async function fetchCalendar(url, relay = vault.meta('relay')) {
-  if (!relay?.url) throw Error('Set up the calendar relay first.'); let r;
-  try { r = await fetch(relay.url, { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(40000), headers: { Authorization: 'Bearer ' + relay.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }) } catch { throw Error('The calendar relay does not answer.') }
-  if (r.ok) return r.text();
-  throw Error({ 401: 'The relay does not accept this key.', 422: 'There is no calendar at this address.', 502: 'The calendar did not answer.' }[r.status] ?? 'The calendar relay answered ' + r.status + '.');
+const jobOf = me => { const job = me.data.meta.job?.v; return me.conf && job?.repo === me.conf.repo.toLowerCase() ? job : null };
+export const ready = () => !!jobOf(vault.v);
+export async function setUp() {
+  const me = vault.v, key = await fetcher.install(me.conf, me.lock.id); if (vault.v !== me) return;
+  vault.setMeta('job', { repo: me.conf.repo.toLowerCase(), key, version: fetcher.VERSION }); if (vault.meta('relay')) vault.setMeta('relay', null); vault.on.change();
 }
-export async function testRelay(relay) { try { await fetchCalendar('', relay) } catch (e) { if (!/no calendar at this address/.test(e.message)) throw e } } // no address: a working relay says there is no calendar
-let fetching = null;
+export function addSource(name, url) { vault.setMeta('sources', [...sources(), { id: uid(), name, url }]); vault.on.change() }
+export const failed = new Map(); // calendar id: what went wrong last time
+let fetching = null, more = false; export const reading = () => !!fetching;
 export function refresh() { // reads all calendars; one that fails keeps its last appointments
-  const me = vault.v; if (!me || !vault.meta('relay')?.url || !sources().length) return Promise.resolve([]);
-  return fetching ??= Promise.all(sources().map(async s => { try { const t = await fetchCalendar(s.url); if (vault.v === me && sources().some(x => x.id === s.id)) keepCalendar(s.id, s.name, t) } catch (e) { return s.name + ': ' + e.message.replace(s.name + ': ', '') } })).then(l => l.filter(Boolean)).finally(() => { fetching = null });
+  const me = vault.v; if (!me || !jobOf(me) || !sources().length) return Promise.resolve([]);
+  if (fetching) { more = true; return fetching } // a calendar may have been added meanwhile
+  return fetching = fetchAll(me).catch(e => [e.message]).finally(() => { fetching = null }).then(bad => { if (more && vault.v === me) { more = false; if (stale(true)) return refresh() } more = false; return bad });
 }
-export const stale = () => sources().some(s => { const read = vault.meta('cal:' + s.id)?.read; return !read || Date.now() - Date.parse(read) > 36e5 });
-export function dropCalendar(id) { vault.setMeta('sources', sources().filter(s => s.id !== id)); vault.setMeta('cal:' + id, null); readCalendars(); vault.on.outside(); vault.on.change() }
-export function forget() { state.events = new Map(); state.gone = false; last = ''; state.box = null; state.text = ''; state.bad = false }
+async function fetchAll(me) {
+  let job = jobOf(me); const open = () => vault.v === me, wanted = sources(); vault.setMeta('asked', new Date().toISOString());
+  if (job.version < fetcher.VERSION) { await fetcher.installJob(me.conf); if (!open()) return []; job = { ...job, version: fetcher.VERSION }; vault.setMeta('job', job) }
+  const results = await fetcher.ask(me.conf, me.lock.id, job.key, wanted.map(s => ({ id: s.id, url: s.url, mark: vault.meta('cal:' + s.id)?.mark })), open);
+  if (!open()) return []; if (!results) { await sync(); return [] } // another device asked meanwhile, and shares what it gets
+  const bad = [];
+  for (const s of wanted) {
+    if (!sources().some(x => x.id === s.id)) continue; const r = results[s.id], old = vault.meta('cal:' + s.id); failed.delete(s.id);
+    try { if (r?.text) keepCalendar(s.id, s.name, r.text, r.mark); else if (r?.same && old) vault.setMeta('cal:' + s.id, { ...old, read: new Date().toISOString() }); else throw Error(r?.error === 'not a calendar' ? 'there is no calendar at this address.' : 'the calendar did not answer.') }
+    catch (e) { const text = e.message.replace(s.name + ': ', ''); failed.set(s.id, text); bad.push(s.name + ': ' + text) }
+  }
+  vault.on.change(); return bad;
+}
+/* Time to read again: once an hour at most, because each request uses about a minute of GitHub's free time. "never" = only calendars that were never read */
+export const stale = never => ready() && sources().some(s => { const read = vault.meta('cal:' + s.id)?.read; return never ? !read && !failed.has(s.id) : !read || Date.now() - Date.parse(read) > 36e5 }) && (never || !(Date.now() - Date.parse(vault.meta('asked')) < 36e5));
+export function dropCalendar(id) { vault.setMeta('sources', sources().filter(s => s.id !== id)); vault.setMeta('cal:' + id, null); failed.delete(id); readCalendars(); vault.on.outside(); vault.on.change() }
+export function forget() { failed.clear(); state.events = new Map(); state.gone = false; last = ''; state.box = null; state.text = ''; state.bad = false }
 
 /* The calendar link: a file at an unguessable address (a "secret gist") that calendar apps can subscribe to */
 const FILE = 'mythings.ics'; let last = '';

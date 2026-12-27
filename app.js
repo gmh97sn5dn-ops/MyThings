@@ -59,7 +59,11 @@ async function locked(id) {
   const f = (await vault.files()).find(x => x.id === id); f ? login(f.box, start) : start();
 }
 async function started() { cloud.readCalendars(); draw(); await cloud.sync(); if (cloud.stale()) refresh(true) }
-async function refresh(quiet) { if (!quiet) toast('Reading your calendars …'); const bad = await cloud.refresh(); if (!vault.v) return; if (bad.length) toast(bad.join(' ')); else if (!quiet) toast('Calendars are up to date.') }
+async function refresh(quiet) {
+  const show = () => { if (!vault.v) return; if (dlg.open && $('#calendars')) $('#calendars').replaceChildren(...calendarSettings()); outside() };
+  const run = cloud.refresh(); if (!quiet) toast('Reading your calendars. This takes about a minute.'); show(); const me = vault.v, bad = await run; if (!me || vault.v !== me) return; show();
+  if (bad.length) toast(bad.join(' ')); else if (!quiet) toast('Calendars are up to date.');
+}
 
 /* ---------- drawing ---------- */
 const now = () => new Date(), task = () => vault.v.data.items[ui.sel], typing = () => document.activeElement?.matches?.('#entry input:not([type=checkbox]),#entry textarea,#list input.t,.add input') && !!document.activeElement.value;
@@ -105,7 +109,7 @@ function list() {
       h('button', { type: 'button', class: 'ic', 'aria-label': (t.done ? 'Not done: ' : 'Mark done: ') + t.title, onclick: () => finish(t.id) }, icon(t.done ? 'undo' : 'done', 24)));
   };
   const EMPTY = { inbox: 'Nothing in the inbox.', diary: 'No tasks with a date and no appointments.', planned: 'No tasks with a date yet.', projects: 'No projects yet. Choose a task and give it a project.', done: 'Nothing done yet.' };
-  const bar = ui.view === 'diary' && cloud.sources().length > 0 && h('div', { class: 'refresh' }, btn('Refresh calendars', () => refresh(), 'plain'));
+  const bar = ui.view === 'diary' && cloud.ready() && cloud.sources().length > 0 && h('div', { class: 'refresh' }, h('button', { type: 'button', class: 'btn plain', disabled: cloud.reading(), onclick: () => refresh() }, cloud.reading() ? 'Reading calendars …' : 'Refresh calendars'));
   box.replaceChildren(...(bar ? [bar] : []), ...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag ? 'No tasks with this tag here.' : EMPTY[ui.view])])); box.scrollTop = top;
 }
 function select(id) { if (ui.sel === id) return; ui.sel = id; ui.newProject = false; for (const r of document.querySelectorAll('.row[data-id]')) r.classList.toggle('on', r.dataset.id === id); entry() }
@@ -147,16 +151,16 @@ function addLink(id) {
 /* ---------- settings ---------- */
 function dialog(title, ...kids) { dlg.replaceChildren(h('h1', {}, title), h('div', { class: 'stack' }, kids.flat(9).filter(Boolean)), h('div', { class: 'foot' }, btn('Close', () => dlg.close(), 'plain'))); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0 }
 const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
-const KEY = 'https://github.com/settings/personal-access-tokens/new?name=MyThings&description=Syncs+MyThings+between+my+devices&expires_in=365&contents=write&gists=write';
+const KEY = 'https://github.com/settings/personal-access-tokens/new?name=MyThings&description=Syncs+MyThings+between+my+devices&expires_in=365&contents=write&secrets=write&workflows=write&gists=write';
 function settings() {
   const conf = vault.v.conf, feed = vault.meta('feed'), wait = f => async e => { const b = e.target; b.disabled = true; try { await f() } catch (x) { toast(x.message) } b.disabled = false; if (vault.v && dlg.open) settings() };
   const copy = t => navigator.clipboard.writeText(t).then(() => toast('Copied.'), () => toast('Copying is not possible here.'));
   dialog('Settings',
     h('h2', {}, 'Sync between your devices'),
     conf ? [h('p', {}, `Connected to ${conf.repo}. `, h('b', {}, cloud.state.text)), cloud.state.gone && h('div', { class: 'foot' }, btn('Upload it again', wait(async () => { await vault.setConf({ ...conf, base: {}, sent: false }); await cloud.sync() }))), cloud.state.box && form([pass('New password', 'p1', 'current-password'), show()], async x => { await cloud.adopt(cloud.state.box, x.p1); await cloud.sync(); draw(); settings() }, 'Continue with it'), h('div', { class: 'foot' }, btn('Sync now', wait(cloud.sync)), btn('Disconnect this device', wait(async () => { await vault.setConf(null); cloud.state.text = ''; cloud.state.bad = cloud.state.gone = false; cloud.state.box = null }), 'plain'))]
-      : [h('ol', {}, h('li', {}, out(KEY, 'Create an access key on GitHub'), '. Under "Repository access", choose "Only select repositories" and then MyThings-data. The permissions are already filled in: Contents and Gists.'), h('li', {}, 'Copy the key and paste it here. Keep it in your password manager for your other devices.')),
+      : [h('ol', {}, h('li', {}, out(KEY, 'Create an access key on GitHub'), '. Under "Repository access", choose "Only select repositories" and then MyThings-data. The permissions are already filled in: Contents, Secrets, Workflows and Gists.'), h('li', {}, 'Copy the key and paste it here. Keep it in your password manager for your other devices.')),
       form(repoFields(), async x => { const r = await cloud.look(x.repo, x.token); await vault.setConf(r.conf); await cloud.sync(); if (cloud.state.bad) toast(cloud.state.text); if (vault.v) { draw(); settings() } }, 'Connect')],
-    h('h2', {}, 'Calendars shown in MyThings'), ...calendarSettings(),
+    h('h2', {}, 'Calendars shown in MyThings'), h('div', { id: 'calendars', class: 'stack' }, calendarSettings()),
     h('h2', {}, 'Your tasks in other calendars'),
     !conf ? h('p', {}, 'Connect your repository first.') : feed ? [h('p', {}, 'Subscribe to this address in Apple Calendar or Google Calendar. Google may take up to a day to show changes. Anyone who has the address can read the shortened titles and times.'), h('code', {}, feed.url), h('div', { class: 'foot' }, btn('Copy address', () => copy(feed.url)), btn('Switch off', wait(async () => { await cloud.stopFeed() }), 'plain'))]
       : [h('p', {}, 'Creates an address with the shortened titles and times of your planned tasks. It is not encrypted: anyone who has the address can read it. Notes, links, projects and tags are never included.'), h('div', { class: 'foot' }, btn('Create address', wait(cloud.startFeed)))],
@@ -166,28 +170,21 @@ function settings() {
       btn('Delete this file', () => askDelete(vault.v.lock, conf ? 'from GitHub and from this device' : 'from this device', conf ? 'Your calendar link stops working. Other devices keep their copy until you delete it there.' : '', async () => { await cloud.removeEverywhere(); await locked() }), 'plain')),
     h('p', { class: 'n' }, 'MyThings ' + VERSION));
 }
-const DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/gmh97sn5dn-ops/MyThings/tree/main/relay';
 function calendarSettings() {
-  const relay = vault.meta('relay'), list = cloud.calendars(vault.v.data), all = [...cloud.sources().map(s => ({ ...s, ...list.find(k => k.id === s.id) })), ...list.filter(k => !cloud.sources().some(s => s.id === k.id))];
-  const rows = all.map(k => h('div', { class: 'cal' }, h('span', {}, h('b', {}, k.name), k.read ? `, ${k.events.length} appointments, read ${m.dayName(new Date(k.read), now())} ${m.clock(new Date(k.read))}` : ', not read yet'), btn('Remove', () => { cloud.dropCalendar(k.id); settings() }, 'plain')));
+  const conf = vault.v.conf, list = cloud.calendars(vault.v.data), all = [...cloud.sources().map(s => ({ ...s, ...list.find(k => k.id === s.id) })), ...list.filter(k => !cloud.sources().some(s => s.id === k.id))];
+  const rows = all.map(k => h('div', { class: 'cal' }, h('span', {}, h('b', {}, k.name), k.read ? `, ${k.events.length} appointments, read ${m.dayName(new Date(k.read), now())} ${m.clock(new Date(k.read))}` : cloud.reading() ? ', being read' : ', not read yet', cloud.failed.has(k.id) && `. Last attempt: ${cloud.failed.get(k.id)}`), btn('Remove', () => { cloud.dropCalendar(k.id); settings() }, 'plain')));
   const file = btn('Open a calendar file', () => { const i = h('input', { type: 'file', accept: '.ics,text/calendar', onchange: async () => { try { const t = await i.files[0].text(), name = calendarName(t) || i.files[0].name.replace(/\.ics$/i, ''); cloud.keepCalendar('file-' + name, name, t); settings() } catch { toast('This calendar could not be read.') } } }); i.click() }, 'plain');
-  if (!relay?.url) return [...rows, h('p', {}, 'Google and Apple do not let web pages read calendar links. A small relay in your own free Cloudflare account does it for MyThings. It stores nothing, and only your key opens it.'),
-    h('div', { class: 'foot' }, btn(relay ? 'Continue the setup' : 'Set up the relay', () => { if (!relay) vault.setMeta('relay', { url: '', key: [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('') }); relaySetup() }), file)];
-  return [...rows, h('div', { class: 'foot' }, btn('Add a calendar', addCalendar), all.length > 0 && btn('Refresh now', async e => { e.target.disabled = true; await refresh(); if (vault.v && dlg.open) settings() }), file, btn('Change relay', relaySetup, 'plain'))];
-}
-function relaySetup() {
-  const relay = vault.meta('relay');
-  dialog('Calendar relay', h('ol', {}, h('li', {}, 'Copy this key:', h('div', { class: 'foot' }, h('code', {}, relay.key), btn('Copy', () => navigator.clipboard.writeText(relay.key).then(() => toast('Copied.'), () => toast('Copying is not possible here.'))))), h('li', {}, out(DEPLOY, 'Open Cloudflare'), ' and create a free account or log in. Connect GitHub when asked: Cloudflare puts a copy of the relay there. Paste the key as RELAY_KEY and deploy.'), h('li', {}, 'Copy the address of the finished relay. It ends with workers.dev. Paste it here.')),
-    form([field('Address of the relay', { name: 'url', type: 'url', placeholder: 'https://mythings-relay.….workers.dev', value: relay.url, autocapitalize: 'off' })], async x => {
-      let u; try { u = new URL(x.url.trim()) } catch { } if (u?.protocol !== 'https:' || !u.hostname.endsWith('.workers.dev')) throw Error('The address must start with https:// and end with workers.dev');
-      const next = { key: relay.key, url: u.origin + '/' }; await cloud.testRelay(next); vault.setMeta('relay', next); vault.on.change(); cloud.sources().length ? settings() : addCalendar();
-    }, 'Connect'));
+  if (!conf) return [...rows, h('p', {}, 'Connect your repository first. Until then, you can open calendar files.'), h('div', { class: 'foot' }, file)];
+  if (!cloud.ready()) return [...rows, h('p', {}, 'Google and Apple do not let web pages read calendar links. Your private repository can do it for MyThings: when you refresh, GitHub reads your calendars and hands them back encrypted.'),
+    h('ol', {}, h('li', {}, out('https://github.com/settings/personal-access-tokens', 'Open your access key on GitHub'), ' and choose Edit. Under "Repository permissions", add Secrets and Workflows, both "Read and write", and save. The key itself stays the same.'), h('li', {}, 'Come back and set it up here. This is needed only once, not on every device.')),
+    form([], async () => { await cloud.setUp(); if (!vault.v) return; if (cloud.sources().length) { refresh(true); settings() } else addCalendar() }, 'Set up'), h('div', { class: 'foot' }, file)];
+  return [...rows, h('div', { class: 'foot' }, btn('Add a calendar', addCalendar), cloud.sources().length > 0 && h('button', { type: 'button', class: 'btn', disabled: cloud.reading(), onclick: () => refresh() }, cloud.reading() ? 'Reading …' : 'Refresh now'), file)];
 }
 function addCalendar() {
   dialog('Add a calendar', h('p', {}, 'Google: open the calendar settings on a computer, choose the calendar and copy "Secret address in iCal format". Apple: share the calendar as a public calendar and copy its link.'), form([field('Name', { name: 'name', placeholder: 'For example: Work', maxlength: 40 }), field('Address', { name: 'url', placeholder: 'https:// or webcal://', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })], async x => {
-    const name = x.name.trim(), url = x.url.trim().replace(/^webcals?:/i, 'https:'); if (!/^https:\/\/\S+$/.test(url)) throw Error('Please paste an address that starts with https:// or webcal://'); const id = m.uid(), text = await cloud.fetchCalendar(url); if (!vault.v) return;
-    cloud.keepCalendar(id, name, text); vault.setMeta('sources', [...cloud.sources(), { id, name, url }]); settings(); toast(name + ' was added.');
-  }, 'Add'), h('p', {}, 'The address is stored only in your encrypted file.'));
+    const name = x.name.trim(), url = x.url.trim().replace(/^webcals?:/i, 'https:'); if (!/^https:\/\/\S+$/.test(url)) throw Error('Please paste an address that starts with https:// or webcal://'); 
+    cloud.addSource(name, url); settings(); refresh();
+  }, 'Add'), h('p', {}, 'The address is kept in your encrypted file. It reaches GitHub encrypted, and only the job that reads the calendar opens it.'));
 }
 async function backup() {
   await vault.save(); const f = new File([JSON.stringify((await kv.get('file:' + vault.v.lock.id)).box)], `mythings-${vault.v.lock.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
