@@ -19,7 +19,7 @@ A slim getting-things-done app for one person: inbox, diary, planned tasks and p
 | `crypto.js` | Encryption |
 | `vault.js`, `store.js` | Saving and locking on the device |
 | `github.js`, `sync.js` | GitHub sync, appointments, calendar link |
-| `app.js`, `style.css` | The screen |
+| `app.js`, `style.css`, `theme.js` | The screen, dark or light |
 | `import.js` | Reading tasks pasted from another app |
 | `sw.js` | Offline use and updates |
 | `appointments.js`, `ical.js` | Reading calendar files |
