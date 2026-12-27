@@ -10,3 +10,11 @@ test('notes, checklists, projects and tags', () => {
     [['Buy seeds', '2027-01-05', 'Ask for a receipt\n\n- [ ] Carrots', 'Garden', 'shop,spring', false], ['Fix issue #12', '', 'A line below', 'Garden', '', false], ['Paint', '', '', 'House', '', false]]);
   assert.deepEqual(readTasks('One\n\nTwo\n  more').map(t => [t.title, t.notes]), [['One', ''], ['Two', 'more']]); assert.deepEqual(readTasks(' \n'), []);
 });
+test('one task with its details', () => {
+  const now = new Date('2026-12-27T20:00'), one = 'Reply to Kim (Example Ltd) re pilot\n\nKim asks for a partner. Decide first:\n- take part\n- hand over\n\nThen propose a call.\n\n', read = s => readTasks(s, now).map(short);
+  assert.deepEqual(read(one + 'When: Today\nDeadline: 4. Dec 2026\n'), [['Reply to Kim (Example Ltd) re pilot', '2026-12-04', 'Kim asks for a partner. Decide first:\n- take part\n- hand over\n\nThen propose a call.\n\nPlanned for: 27.12.2026', '', '', false]]);
+  assert.deepEqual(read('A\n\nWhen: Tomorrow\nTags: home, phone\nProject: Garden\n\nB\nNote: keep this\nDeadline: Fri, 8 Jan\n\nC\nWhen: Someday'), [['A', '2026-12-28', '', 'Garden', 'home,phone', false], ['B', '2027-01-08', 'Note: keep this', '', '', false], ['C', '', '', '', '', false]]);
+  assert.deepEqual(['5. März 2027', 'Mar 5, 2027', '05.03.2027', '2027-03-05', 'Fr., 5. März'].map(d => readTasks('T\nDeadline: ' + d, now)[0].date), Array(5).fill('2027-03-05'));
+  assert.deepEqual(read('T\nWhen: Today\nDeadline: when Kim calls'), [['T', '2026-12-27', '', '', '', false], ['Deadline: when Kim calls', '', '', '', '', false]]);
+  assert.deepEqual(read('- [ ] 27.12.2026 A\n  Deadline: 1 Feb 2027\n- [ ] B'), [['A', '2027-02-01', '', '', '', false], ['B', '', '', '', '', false]]);
+});

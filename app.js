@@ -213,7 +213,7 @@ function addLink(id) {
 /* ---------- tasks from another app ---------- */
 function pasteTasks(text = '') {
   const area = h('textarea', { class: 'field', rows: 8, name: 'text', 'aria-label': 'Copied tasks', placeholder: '- [ ] 27.12.2026 Water the plants\n- [ ] 27.12.2026 Call the plumber (15.01.2027)', value: text });
-  dialog('Paste tasks', h('p', {}, 'In Things, select the tasks and copy them. Paste them here. A date in brackets at the end becomes the due date. The date in front is only the day you copied them, so it is left out. You see a preview before anything is added.'), form([area], x => { const found = readTasks(x.text); if (!found.length) throw Error('There are no tasks in this text.'); previewTasks(x.text, found) }, 'Show preview')); area.focus();
+  dialog('Paste tasks', h('p', {}, 'Copy tasks in Things and paste them here: a list, or a single task with its notes, When and Deadline. In a list, a date in brackets at the end is the due date; the date in front is only the day of copying and is left out. You see a preview before anything is added.'), form([area], x => { const found = readTasks(x.text); if (!found.length) throw Error('There are no tasks in this text.'); previewTasks(x.text, found) }, 'Show preview')); area.focus();
 }
 function previewTasks(text, found) {
   const key = s => s.trim().toLowerCase(), have = new Set(m.tasks(vault.v.data).filter(t => !t.done).map(t => key(t.title))), seen = new Set();

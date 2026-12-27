@@ -1,6 +1,6 @@
 /* Keeps the app available offline and delivers new versions. To release: change VERSION here and in version.js to the same value.
    Only the app's own files are stored here, never your tasks. */
-const VERSION = '0.5.0', PREFIX = 'mythings-', CACHE = PREFIX + VERSION;
+const VERSION = '0.5.1', PREFIX = 'mythings-', CACHE = PREFIX + VERSION;
 const FILES = ['index.html', 'style.css', 'app.js', 'model.js', 'crypto.js', 'store.js', 'vault.js', 'sync.js', 'github.js', 'fetcher.js', 'calendar-job.mjs', 'nacl.js', 'import.js', 'appointments.js', 'ical.js', 'version.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   const got = await Promise.all(FILES.map(async f => { const r = await fetch(f + '?v=' + VERSION, { cache: 'reload' }); if (!r.ok) throw Error(f); return [f, r] }));
