@@ -3,7 +3,7 @@
    files/<id>.json   one file with its tasks and appointments, encrypted. Its name and user name are readable.
    calendars/        requests and answers of the calendar job (fetcher.js), encrypted */
 import { gh, why, put, list, blob } from './github.js'; import * as fetcher from './fetcher.js'; import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
-import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile, uid, withOwn, timeOf, linkTo } from './model.js';
+import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile, uid, withOwn, linkTo } from './model.js';
 export const state = { text: '', bad: false, box: null, gone: false, on() { }, events: new Map() };
 const tell = (text, bad = false) => { state.text = text; state.bad = bad; state.on() };
 
@@ -54,7 +54,7 @@ async function run(me) {
 }
 /* Appointments are kept as meta "cal:<id>" = {name, read, events, texts}. Places and notes are in "texts", once each, because repeated
    appointments share them; "text" is the number of an appointment's entry. Tasks move along with their appointment.
-   Your own changes are kept apart, as meta "ev:<appointment>" (see withOwn in model.js), so a refresh never touches them.
+   Your own title and notes are kept apart, as meta "ev:<appointment>" (see withOwn in model.js), so a refresh never touches them.
    "last" is the appointment as the calendar last had it, for when it is gone from there. */
 export const calendars = d => Object.entries(d.meta).filter(([k, x]) => k.startsWith('cal:') && x.v).map(([k, x]) => ({ id: k.slice(4), ...x.v })).sort((a, b) => a.name.localeCompare(b.name));
 export function readCalendars() {
@@ -69,11 +69,9 @@ export function eventOf(id) {
   const e = state.events.get(id); if (e || !vault.v) return e; const t = Object.values(vault.v.data.items).find(t => t.ev?.id === id);
   return t && { id, title: t.ev.title, start: t.ev.at, end: t.ev.end ?? '', allDay: t.ev.allDay, place: '', notes: '', cal: '', missing: true };
 }
-export function changeEvent(id, patch) { // patch: title, place, notes, or start and end together; null = as in the calendar
-  const e = eventOf(id); if (!e) return; const { missing, ...source } = e.source ?? e, o = { ...vault.meta('ev:' + id), ...patch, last: source };
-  if (patch.start) o.was = timeOf(source); if (!o.start || (o.was === timeOf(source) && timeOf(o) === timeOf(source))) for (const k of ['start', 'end', 'was']) delete o[k];
-  if (!o.title || o.title === source.title) delete o.title; if (o.place == null || o.place === source.place) delete o.place; if (!o.notes) delete o.notes;
-  vault.setMeta('ev:' + id, Object.keys(o).length > 1 ? o : null); readCalendars(); vault.busy(); vault.on.change();
+export function changeEvent(id, patch) { // patch: title or notes; empty = as in the calendar
+  const e = eventOf(id); if (!e) return; const { missing, ...last } = e.source ?? e, { title, notes } = { ...vault.meta('ev:' + id), ...patch }, own = { ...(title && title !== last.title && { title }), ...(notes && { notes }) };
+  vault.setMeta('ev:' + id, Object.keys(own).length ? { ...own, last } : null); readCalendars(); vault.busy(); vault.on.change();
 }
 export function keepCalendar(id, name, text, mark) { // a calendar file as text
   let events; const texts = [], known = new Map();

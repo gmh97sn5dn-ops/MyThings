@@ -23,10 +23,9 @@ test('before, after and fixed dates', () => {
   assert.equal(at(e, 0, 'date', { date: '2027-02-01' }), 'Mon 1 Feb'); assert.equal(at(e, 0, 'date'), null);
   assert.deepEqual([24, 336, 12, 0].map(off => m.offset({ off })), [{ n: -1, unit: 'day' }, { n: -2, unit: 'week' }, { n: -12, unit: 'hour' }, { n: 0, unit: 'hour' }]); assert.equal(m.timing(-2, 'day').off, 48);
 });
-test('own changes to an appointment', () => {
-  const e = { id: 'a', title: 'Call', start: '2027-01-05T10:00:00.000Z', end: '2027-01-05T11:00:00.000Z', place: 'Room 1' }, o = { title: 'My call', place: '', notes: 'n', start: '2027-01-05T12:00:00.000Z', end: '2027-01-05T13:00:00.000Z', was: m.timeOf(e) };
-  const r = m.withOwn(e, o); assert.deepEqual([r.title, r.place, r.mine, r.start], ['My call', '', 'n', o.start]);
-  const moved = m.withOwn({ ...e, start: '2027-01-06T10:00:00.000Z' }, o); assert.equal(moved.start, '2027-01-06T10:00:00.000Z'); assert.equal(moved.outdated.start, o.start); assert.equal(m.withOwn(e), e);
+test('own title and notes for an appointment', () => {
+  const e = { id: 'a', title: 'Call', start: '2027-01-05T10:00:00.000Z', place: 'Room 1' }, r = m.withOwn(e, { title: 'My call', notes: 'n', place: 'x', start: '2027-01-05T12:00:00.000Z' });
+  assert.deepEqual([r.title, r.mine, r.place, r.start, r.source], ['My call', 'n', 'Room 1', e.start, e]); assert.equal(m.withOwn(e, { notes: 'n' }).title, 'Call'); assert.equal(m.withOwn(e), e);
 });
 test('notes written as HTML', () => { assert.equal(plain('<p>Bring&nbsp;ID &amp; form</p><ul><li>one</li></ul><a href="https://x.y/a">Map</a> <a href="https://z.y">https://z.y</a>'), 'Bring ID & form\n\n- one\nMap (https://x.y/a) https://z.y'); assert.equal(plain('a < b & c'), 'a < b & c') });
 test('merge: later wins, both changed keeps the other version, deletes travel', () => {

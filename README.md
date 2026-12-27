@@ -35,7 +35,7 @@ Google and Apple do not let web pages read calendar links, so your private repos
 2. The job decrypts them, reads the calendars, keeps only titles, times, places and notes, and saves the answer encrypted. It prints nothing about them.
 3. The app decrypts the answer and shows the appointments.
 
-Changes that you make to an appointment, your notes and its to-dos stay in your MyThings file. They survive a refresh, and the calendar itself is never changed.
+Your own title, notes and to-dos for an appointment stay in your MyThings file. They survive a refresh. Time and place always come from the calendar, and the calendar itself is never changed.
 
 While the job runs, GitHub's machine handles the addresses and appointments unencrypted. The access key needs these repository permissions: Contents, Secrets and Workflows (read and write). Each run counts against the free Actions minutes of the account.
 

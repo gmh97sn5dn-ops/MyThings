@@ -128,7 +128,7 @@ function entry() {
   const box = $('#entry'), t = task(), id = ui.sel, mob = narrow.matches; box.hidden = mob && !(ui.open && t);
   if (!t) return void box.replaceChildren(h('p', { class: 'empty' }, 'Choose a task or an appointment in the list to see and edit it here.'));
   const set = (o, redraw) => { vault.edit(id, o); list(); head(true); if (redraw) entry() }, top = ($('#entry .body') ?? box).scrollTop, events = cloud.state.events, d = m.due(t, events);
-  const title = h(mob ? 'textarea' : 'input', { class: 'title', 'aria-label': 'Title', rows: mob ? 2 : null, value: t.title, oninput: e => { const v = e.target.value.replace(/\n/g, ' '); vault.edit(id, { title: v }); const o = document.querySelector(`.row[data-id="${id}"] .t,.row[data-id="${id}"] .open b`); if (o) o.matches('input') ? o.value = v : o.textContent = v } });
+  const title = h(mob ? 'textarea' : 'input', { class: 'title', 'aria-label': 'Title', rows: mob ? 1 : null, value: t.title, oninput: e => { const v = e.target.value.replace(/\n/g, ' '); vault.edit(id, { title: v }); const o = document.querySelector(`.row[data-id="${id}"] .t,.row[data-id="${id}"] .open b`); if (o) o.matches('input') ? o.value = v : o.textContent = v; grow(e.target) } });
   const projects = m.projects(vault.v.data), known = m.tags(vault.v.data), soon = [...events.values()].map(e => ({ e, at: m.eventStart(e) })).filter(x => x.at > now() || x.e.id === t.ev?.id).sort((a, b) => a.at - b.at);
   const project = ui.newProject ? h('input', { class: 'field', 'aria-label': 'New project', placeholder: 'Name of the new project', onkeydown: e => { if (e.key === 'Enter') e.target.blur() }, onblur: e => { if (!ui.newProject) return; ui.newProject = false; const n = e.target.value.trim(); if (n) set({ project: n }, true); else entry() } })
     : h('select', { class: 'field', value: t.project, onchange: e => { if (e.target.value === ' ') { ui.newProject = true; entry(); $('[aria-label="New project"]').focus() } else set({ project: e.target.value }) } }, h('option', { value: '' }, 'None'), [...new Set([...projects, t.project])].filter(Boolean).map(p => h('option', {}, p)), h('option', { value: ' ' }, 'New project …'));
@@ -150,10 +150,15 @@ function entry() {
   const del = btn('Delete task', () => { const undo = vault.remove(id); ui.open = false; draw(); toast('Deleted.', 'Undo', () => { undo?.(); draw() }) }, 'plain'), ok = btn(t.done ? 'Not done' : 'Done', () => finish(id), 'dark'), cols = h('div', { class: 'cols' }, a, b, c), foot = h('div', { class: 'foot' }, del);
   if (mob) box.replaceChildren(h('div', { class: 'bar' }, h('button', { type: 'button', class: 'ic', 'aria-label': ui.from ? 'Back to the appointment' : 'Back to the list', onclick: () => { if (ui.from) return selectEvent(ui.from); ui.open = false; draw() } }, icon('back', 28)), h('span', {}, VIEWS[ui.view]), ok), h('div', { class: 'body' }, title, other || '', cols, foot));
   else box.replaceChildren(h('div', { class: 'head' }, title, ok), other || '', cols, foot);
+  grow(title);
   ($('#entry .body') ?? box).scrollTop = box.dataset.id === id ? top : 0; box.dataset.id = id;
 }
 const localDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hours = e => { if (e.allDay) return 'All day'; const a = new Date(e.start), b = m.eventEnd(e) ?? a; return m.clock(a) + (b > a ? '–' + (localDay(a) === localDay(b) ? '' : m.dayName(b, now()) + ' ') + m.clock(b) : '') };
+const span = e => { // when an appointment is; for all-day ones the calendar names the day after the last one as the end
+  const a = m.eventStart(e), b = m.eventEnd(e) ?? a, last = new Date(b.getFullYear(), b.getMonth(), b.getDate() - 1), day = m.dayName(a, now()); if (!e.allDay) return day + ' ' + hours(e); return last > a ? `${day} – ${m.dayName(last, now())}` : day + ', all day';
+};
+const grow = e => { if (!e.matches('textarea')) return; e.style.height = 'auto'; e.style.height = e.scrollHeight + 1 + 'px' }; // as high as its text
 const dateFields = (x, change) => h('div', { class: 'two' }, h('label', { class: 'f' }, 'Date', h('input', { class: 'field', type: 'date', value: x.date, onchange: e => { const v = e.target.value, box = e.target.closest('.two').querySelector('[type=time]'); change(v ? { date: v } : { date: '', time: '' }); box.disabled = !v; if (!v) box.value = '' } })), h('label', { class: 'f' }, 'Time', h('input', { class: 'field', type: 'time', value: x.time, disabled: !x.date, onchange: e => change({ time: e.target.value }) })));
 /* Before or after an appointment, or on a fixed date: x = {n,unit,date,time} */
 function whenFields(x, change) {
@@ -167,40 +172,23 @@ const linked = text => text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((
 /* An appointment in the bottom frame. Everything typed here stays in MyThings; the calendar itself is never changed. */
 function eventEntry() {
   const box = $('#entry'), id = ui.ev, e = cloud.eventOf(id), mob = narrow.matches, top = ($('#entry .body') ?? box).scrollTop; box.hidden = mob && !(ui.open && e); if (!e) return;
-  const src = e.source ?? e, foot = h('div', { class: 'foot' }), rows = h('div', {}), a = h('div', { class: 'a' }), b = h('div', { class: 'b' });
+  const src = e.source ?? e, info = h('div', { class: 'info' }), rows = h('div', {});
   const change = o => { cloud.changeEvent(id, o); list(); show() }; // only the parts below change, so that typing is never interrupted
-  const shown = x => { const d = m.eventStart(x); return `${m.dayName(d, now())} ${x.allDay ? '' : hours(x)}`.trim() }, undo = o => () => { cloud.changeEvent(id, o); list(); entry() };
   const show = () => {
-    const x = cloud.eventOf(id), changed = m.timeOf(x) !== m.timeOf(src) || x.title !== src.title || x.place !== src.place;
-    foot.replaceChildren(h('span', { class: 'n' }, changed ? `In the calendar: ${src.title}, ${shown(src)}${src.place ? ', ' + src.place : ''}.` : [src.cal && `Calendar: ${src.cal}.`, 'Your changes stay in MyThings.'].filter(Boolean).join(' ')), changed ? btn('Undo my changes', undo({ title: null, place: null, start: null }), 'plain') : '');
+    const own = cloud.eventOf(id).title !== src.title;
+    info.replaceChildren(...[span(src), src.place, src.cal, own && `In the calendar: ${src.title}`].filter(Boolean).flatMap((s, i) => [i ? ' · ' : '', ...linked(s)]), own ? btn('Use this title', () => { change({ title: null }); title.value = src.title; grow(title) }, 'plain') : '');
     rows.replaceChildren(...todos(id).map(t => ({ t, d: m.due(t, cloud.state.events) })).sort((p, q) => !!p.t.done - !!q.t.done || (p.d?.at ?? 9e15) - (q.d?.at ?? 9e15)).map(({ t, d }) => h('div', { class: `todo ${m.status(t, d, now())}` }, h('label', { class: 'box' }, h('input', { type: 'checkbox', 'aria-label': 'Done: ' + t.title, checked: !!t.done, onchange: () => finish(t.id) })), h('button', { type: 'button', onclick: () => openTask(t.id, id) }, h('span', { class: t.done ? 'gone' : null }, t.title), h('b', {}, m.dueText(d, now()))))));
   };
-  const title = h(mob ? 'textarea' : 'input', { class: 'title', 'aria-label': 'Title', rows: mob ? 2 : null, value: e.title, oninput: x => change({ title: x.target.value.replace(/\n/g, ' ').trim() }), onblur: x => { if (!x.target.value.trim()) x.target.value = src.title } });
-  // for all-day appointments the calendar names the day after the last one as the end
-  const start = m.eventStart(e), end = m.eventEnd(e) ?? start, nextDay = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), last = e.allDay && end > start ? nextDay(end, -1) : end;
-  const moment = (name, d) => { // date and time fields for one moment
-    const day = h('input', { class: 'field', type: 'date', 'aria-label': name + ' date' }), time = !e.allDay && h('input', { class: 'field', type: 'time', 'aria-label': name + ' time' });
-    const put = d => { day.value = localDay(d); if (time) time.value = m.clock(d) }; put(d); const first = day.value + time.value;
-    return { put, changed: () => day.value + time.value !== first, get: () => new Date(day.value + 'T' + (time ? time.value : '00:00')), box: h('div', { class: 'f' }, name, h('div', { class: 'two' }, day, time)) };
-  };
-  let from = moment('Starts', start), to = moment('Ends', last), free = true, was = [+from.get(), +to.get()]; // free: the end moves along with the start
-  const days = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 864e5);
-  from.box.addEventListener('change', () => { const x = from.get(); if (free && !isNaN(x)) to.put(e.allDay ? nextDay(last, days(x)) : new Date(+last + (x - start))) }); to.box.addEventListener('change', () => { free = false });
-  const times = h('div', { class: 'stack', onfocusout: x => { // saved when you leave the four fields
-    if (times.contains(x.relatedTarget)) return; const p = from.get(), q = to.get(); if (+p === was[0] && +q === was[1]) return;
-    if (isNaN(p) || isNaN(q) || q < p) { from.put(new Date(was[0])); to.put(new Date(was[1])); free = true; return toast(q < p ? 'The end must be after the start.' : 'Please enter a complete date and time.') }
-    was = [+p, +q]; change(e.allDay ? { start: localDay(p), end: localDay(nextDay(q, 1)) } : { start: p.toISOString(), end: q.toISOString() });
-  } }, from.box, to.box);
-  a.append(times, ...[e.outdated && h('div', { class: 'note' }, `The calendar changed the time after you did. Your time was ${shown(e.outdated)}. `, btn('Use my time', undo({ start: e.outdated.start, end: e.outdated.end }), 'plain'), btn('Dismiss', undo({ start: null }), 'plain')),
-    h('label', { class: 'f' }, 'Place', h('input', { class: 'field', value: e.place, oninput: x => change({ place: x.target.value.trim() }) })),
-    e.missing && start > now() && h('div', { class: 'note' }, 'This appointment is no longer in your calendar. ', e.source && btn('Remove my copy', () => { vault.setMeta('ev:' + id, null); vault.busy(); vault.on.change(); cloud.readCalendars(); ui.open = false; ui.ev = null; draw() }, 'plain'))].filter(Boolean));
+  const title = h(mob ? 'textarea' : 'input', { class: 'title', 'aria-label': 'Title', rows: mob ? 1 : null, value: e.title, oninput: x => { change({ title: x.target.value.replace(/\n/g, ' ').trim() }); grow(x.target) }, onblur: x => { if (!x.target.value.trim()) x.target.value = src.title } });
+  const gone = e.missing && m.eventStart(e) > now() && h('div', { class: 'note' }, 'This appointment is no longer in your calendar. ', e.source && btn('Remove my copy', () => { vault.setMeta('ev:' + id, null); vault.busy(); vault.on.change(); cloud.readCalendars(); ui.open = false; ui.ev = null; draw() }, 'plain'));
   const todo = ui.todo ??= { title: '', n: -1, unit: 'day', date: '', time: '' }, input = h('input', { class: 'field', 'aria-label': 'New to-do', placeholder: 'New to-do for this appointment', autocomplete: 'off', value: todo.title, oninput: x => { todo.title = x.target.value; vault.busy() } });
   const add = x => { x.preventDefault(); const t = todo.title.trim(); if (!t) return input.focus(); if (todo.unit === 'date' && !todo.date) return toast('Please choose a date.'); const n = vault.add(t); vault.edit(n, { ev: { ...m.linkTo(cloud.eventOf(id)), ...m.timing(todo.n, todo.unit) }, ...(todo.unit === 'date' && { date: todo.date, time: todo.time }) }); todo.title = input.value = ''; list(); head(true); show(); if (!mob) input.focus() };
-  b.append(h('div', { class: 'f' }, 'To-dos', rows), h('form', { class: 'stack', onsubmit: add }, input, whenFields(todo, o => { const still = o.unit === 'date' && todo.unit === 'date'; Object.assign(todo, o); if (!still) entry() }), btn('Add to-do', null, 'dark', 'submit')));
-  const c = h('div', { class: 'c' }, h('label', { class: 'f' }, 'My notes', h('textarea', { class: 'field', rows: 3, value: e.mine ?? '', oninput: x => change({ notes: x.target.value }) })), src.notes && h('div', { class: 'f' }, 'Notes from the calendar', h('div', { class: 'text' }, linked(src.notes))));
-  const cols = h('div', { class: 'cols' }, a, b, c); show();
-  if (mob) box.replaceChildren(h('div', { class: 'bar' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Back to the list', onclick: () => { ui.open = false; ui.ev = null; draw() } }, icon('back', 28)), h('span', {}, VIEWS[ui.view])), h('div', { class: 'body' }, title, cols, foot));
-  else box.replaceChildren(h('div', { class: 'head' }, title), cols, foot);
+  const b = h('div', { class: 'b' }, h('div', { class: 'f' }, 'To-dos', rows), h('form', { class: 'stack', onsubmit: add }, input, whenFields(todo, o => { const still = o.unit === 'date' && todo.unit === 'date'; Object.assign(todo, o); if (!still) entry() }), btn('Add to-do', null, 'dark', 'submit')));
+  const c = h('div', { class: 'c' }, h('label', { class: 'f' }, 'My notes', h('textarea', { class: 'field', rows: mob ? 5 : 7, value: e.mine ?? '', oninput: x => change({ notes: x.target.value }) })), src.notes && h('div', { class: 'f' }, 'Notes from the calendar', h('div', { class: 'text' }, linked(src.notes))));
+  const cols = h('div', { class: 'cols event-cols' }, b, c); show();
+  if (mob) box.replaceChildren(h('div', { class: 'bar' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Back to the list', onclick: () => { ui.open = false; ui.ev = null; draw() } }, icon('back', 28)), h('span', {}, VIEWS[ui.view])), h('div', { class: 'body' }, title, info, gone || '', cols));
+  else box.replaceChildren(title, info, gone || '', cols);
+  grow(title);
   ($('#entry .body') ?? box).scrollTop = box.dataset.id === id ? top : 0; box.dataset.id = id;
 }
 function addLink(id) {

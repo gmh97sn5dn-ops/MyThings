@@ -33,15 +33,8 @@ export function due(t, events) {
   if (!t.date) return null;
   return t.time ? { at: new Date(t.date + 'T' + t.time) } : { at: new Date(t.date + 'T23:59:59'), allDay: true };
 }
-/* Your own changes to an appointment, laid over the one from the calendar: o = {title,place,notes,start,end,was}.
-   A changed time counts only as long as the calendar keeps the time that you changed ("was"). */
-export const timeOf = e => e.start + '|' + (e.end || '');
-export function withOwn(e, o) {
-  if (!o) return e; const r = { ...e, source: e, mine: o.notes ?? '' };
-  if (o.title) r.title = o.title; if (o.place !== undefined) r.place = o.place;
-  if (o.start) { if (o.was === timeOf(e)) { r.start = o.start; r.end = o.end } else r.outdated = { start: o.start, end: o.end, allDay: e.allDay } }
-  return r;
-}
+/* Your own title and notes for an appointment, laid over the one from the calendar. Time and place are always the calendar's. */
+export const withOwn = (e, o) => o ? { ...e, source: e, title: o.title || e.title, mine: o.notes ?? '' } : e;
 export function status(t, d, now) {
   if (t.done) return '';
   if (d && d.at < now) return 'late';
