@@ -93,6 +93,18 @@ export function groups(view, data, events, now, tag = '', far = false) { // far:
   return out.sort((a, b) => (b.name === 'Overdue') - (a.name === 'Overdue'));
 }
 
+/* Search: every word must occur, in any order; capitals and accents don't matter. The groups are like those of a view. */
+const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function search(text, data, events, now, most = 100) {
+  const words = plain(text).split(/\s+/).filter(Boolean), has = (...parts) => { const s = plain(parts.filter(Boolean).join('\n')); return words.every(w => s.includes(w)) };
+  if (!words.length) return [];
+  const found = tasks(data).filter(t => has(t.title, t.notes, t.project, ...t.tags, ...t.links.map(l => l.name))).map(t => { const d = due(t, events); return { task: t, due: d, status: status(t, d, now) } });
+  const over = e => (eventEnd(e) ?? eventStart(e)) < now, dates = [...events.values()].filter(e => has(e.title, e.source?.title, e.mine, e.place, e.notes, e.cal)).sort((a, b) => over(a) - over(b) || (eventStart(a) - eventStart(b)) * (over(a) ? -1 : 1)); // what comes next is first
+  const group = (name, rows) => ({ name: rows.length > most ? `${name} (first ${most} of ${rows.length})` : name, rows: rows.slice(0, most) });
+  return [group('To-dos', found.filter(r => !r.task.done).sort((a, b) => (a.due?.at ?? 9e15) - (b.due?.at ?? 9e15) || (a.task.created < b.task.created ? 1 : -1))),
+    group('Appointments', dates.map(event => ({ event }))), group('Done', found.filter(r => r.task.done).sort((a, b) => a.task.done < b.task.done ? 1 : -1))].filter(g => g.rows.length);
+}
+
 /* Bringing two copies together. For each task the later change counts.
    base = {id:updated} at the last sync: if both sides changed since then, the earlier version is kept in "prev". */
 const same = (a, b) => { const f = ({ updated, prev, ...x }) => JSON.stringify(Object.entries(x).sort(([p], [q]) => p < q ? -1 : 1)); return f(a) === f(b) };

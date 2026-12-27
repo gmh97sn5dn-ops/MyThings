@@ -5,14 +5,14 @@ function h(tag, a = {}, ...kids) { // text is always inserted as text, never as 
   for (const [k, x] of Object.entries(a)) if (x == null || x === false) continue; else if (k.startsWith('on')) e.addEventListener(k.slice(2), x); else if (k === 'value' || k === 'checked') e[k] = x; else e.setAttribute(k, x === true ? '' : x);
   e.append(...kids.flat(9).filter(x => x != null && x !== false)); if (tag === 'select' && a.value != null) e.value = a.value; return e;
 }
-const ICON = { inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l1.500 3h5L16 13h5', today: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M5.300 18.700l1.800-1.800M16.900 7.100l1.800-1.800', diary: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', planned: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 3', projects: 'M3 6h7l2 3h9v10H3z', done: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12l3 3 5-6', back: 'M15 5l-7 7 7 7', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8', lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4h4V5zM7 15v4h4v-4z', menu: 'M4 7h16M4 12h16M4 17h16', todos: 'M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M12 6.500h8M12 12.500h8M12 18.500h8', note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 9h7M8.500 13h3', paste: 'M9 5H6v15h12V5h-3M9 3h6v4H9zM9 12h6M9 16h4', refresh: 'M19 12a7 7 0 1 1-2-4.900M19 4v4h-4', clip: 'M19 11l-7.500 7.500a4 4 0 0 1-6-6L13 5a3 3 0 0 1 4 4l-7 7', link: 'M4 5h16v15H4zM4 10h16M9 15h6' };
+const ICON = { inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l1.500 3h5L16 13h5', today: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M5.300 18.700l1.800-1.800M16.900 7.100l1.800-1.800', diary: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', planned: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 3', projects: 'M3 6h7l2 3h9v10H3z', done: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12l3 3 5-6', search: 'M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M15.300 15.300L20 20', back: 'M15 5l-7 7 7 7', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8', lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4h4V5zM7 15v4h4v-4z', menu: 'M4 7h16M4 12h16M4 17h16', todos: 'M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M12 6.500h8M12 12.500h8M12 18.500h8', note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.500 9h7M8.500 13h3', paste: 'M9 5H6v15h12V5h-3M9 3h6v4H9zM9 12h6M9 16h4', refresh: 'M19 12a7 7 0 1 1-2-4.900M19 4v4h-4', clip: 'M19 11l-7.500 7.500a4 4 0 0 1-6-6L13 5a3 3 0 0 1 4 4l-7 7', link: 'M4 5h16v15H4zM4 10h16M9 15h6' };
 function icon(name, size = 26) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[name]); s.append(p); return s }
 const btn = (text, onclick, cls = '', type = 'button') => h('button', { type, class: 'btn ' + cls, onclick }, text);
 let toastTimer; function toast(text, action, run) { clearTimeout(toastTimer); const box = $('#toast'); try { box.hidePopover(); box.showPopover() } catch { } // above an open dialog
   $('#toast').replaceChildren(text, ...(action ? [h('button', { type: 'button', onclick: () => { $('#toast').replaceChildren(); run() } }, action)] : [])); toastTimer = setTimeout(() => $('#toast').replaceChildren(), action ? 8000 : 4000) }
 const OWNER = /^([\w-]+)\.github\.io$/.exec(location.hostname)?.[1];
-const VIEWS = { inbox: 'Inbox', today: 'Today', diary: 'Diary', planned: 'Planned', projects: 'Projects', done: 'Done' };
-const ui = { view: 'inbox', sel: null, open: false, menu: false, picked: new Set(), tag: '', draft: '', newProject: false, ev: null, from: null, far: false, todo: null };
+const VIEWS = { inbox: 'Inbox', today: 'Today', diary: 'Diary', planned: 'Planned', projects: 'Projects', done: 'Done', search: 'Search' };
+const ui = { q: '', view: 'inbox', sel: null, open: false, menu: false, picked: new Set(), tag: '', draft: '', newProject: false, ev: null, from: null, far: false, todo: null };
 
 /* ---------- choosing a file, login ---------- */
 const gate = (...kids) => { if (dlg.open) dlg.close(); app.replaceChildren(h('div', { class: 'gate' }, ...kids)); knock() };
@@ -57,7 +57,7 @@ function listRemote({ conf, files }) {
 }
 async function locked(id) {
   up = false;
-  if (dlg.open) dlg.close(); $('#toast').replaceChildren(); cloud.forget(); Object.assign(ui, { view: 'inbox', sel: null, open: false, menu: false, draft: '', tag: '', ev: null, from: null, far: false, todo: null }); ui.picked.clear(); app.replaceChildren();
+  if (dlg.open) dlg.close(); $('#toast').replaceChildren(); cloud.forget(); Object.assign(ui, { q: '', view: 'inbox', sel: null, open: false, menu: false, draft: '', tag: '', ev: null, from: null, far: false, todo: null }); ui.picked.clear(); app.replaceChildren();
   const f = (await vault.files()).find(x => x.id === id); f ? login(f.box, start) : start();
 }
 let up = false; // logged in, and what other devices added is known
@@ -81,7 +81,7 @@ function draw() {
 }
 function nav() {
   $('.shell').classList.toggle('menu', ui.menu);
-  const go = v => () => { Object.assign(ui, { view: v, menu: false, open: false, from: null, far: false }); ui.picked.clear(); draw(); $('#list').scrollTop = 0 };
+  const go = v => () => { Object.assign(ui, { q: '', view: v, menu: false, open: false, from: null, far: false }); ui.picked.clear(); draw(); $('#list').scrollTop = 0; if (v === 'search') $('[type=search]').focus() };
   $('nav').replaceChildren(...Object.entries(VIEWS).map(([v, name]) => h('button', { type: 'button', 'aria-current': ui.view === v ? 'page' : null, onclick: go(v) }, icon(v, 30), name)),
     h('button', { type: 'button', class: 'low', onclick: () => { ui.menu = false; nav(); settings() } }, icon('settings', 28), 'Settings', cloud.state.bad && h('span', { class: 'sync' }, 'Sync problem')),
     h('button', { type: 'button', onclick: () => vault.lock() }, icon('lock', 28), 'Lock'));
@@ -97,26 +97,31 @@ const addForm = () => {
     if (here && !narrow.matches) { ui.sel = id; ui.ev = null; entry() } else if (!here) toast('Added to the inbox.'); list(); head(true);
   } }, h('div', { class: 'new' }, i, h('button', { type: 'button', class: 'ic', 'aria-label': 'Paste tasks from another app', title: 'Paste tasks from another app', onclick: () => pasteTasks() }, icon('paste', 20))), btn('Add', null, 'dark', 'submit'));
 };
+const searchForm = () => { // stands in the place of the "new task" field
+  const i = h('input', { type: 'search', 'aria-label': 'Search', placeholder: 'Search', value: ui.q, enterkeyhint: 'search', autocomplete: 'off', oninput: () => { ui.q = i.value; vault.busy(); list(); head(true); $('#list').scrollTop = 0 } });
+  return h('form', { class: 'add', role: 'search', onsubmit: e => { e.preventDefault(); i.blur() } }, i);
+};
+const shown = () => ui.view === 'search' ? m.search(ui.q, vault.v.data, cloud.state.events, now()) : m.groups(ui.view, vault.v.data, cloud.state.events, now(), ui.tag, ui.far);
 function head(keep) { // keep: leave the "new task" field alone while someone types in it
-  const n = m.groups(ui.view, vault.v.data, cloud.state.events, now(), ui.tag).flatMap(g => g.rows).filter(r => r.task).length, count = n + (n === 1 ? ' task' : ' tasks'); if (keep && $('header .n')) return void ($('header .n').textContent = count);
+  const find = ui.view === 'search', n = shown().flatMap(g => g.rows).filter(r => find || r.task).length, count = find ? (ui.q.trim() ? n + ' found' : '') : n + (n === 1 ? ' task' : ' tasks'); if (keep && $('header .n')) return void ($('header .n').textContent = count);
   const tags = m.tags(vault.v.data), mob = narrow.matches; if (ui.tag && !tags.includes(ui.tag)) ui.tag = '';
   const all = o => () => { const ids = [...ui.picked]; ui.picked.clear(); ids.forEach(id => vault.edit(id, o(id))); draw() };
   $('header').replaceChildren(...(ui.picked.size ? [h('div', { class: 'bulk' }, h('b', {}, ui.picked.size + ' selected'),
-    ui.view === 'done' ? btn('Not done', all(() => ({ done: '' }))) : [btn('Done', all(() => ({ done: new Date().toISOString() }))), btn('Today', all(id => { const { ev } = vault.v.data.items[id]; return { date: today(), time: '', ev: ev && { ...ev, ...m.timing(0, 'date') } } })), btn('Urgent', all(() => ({ urgent: true }))),
+    [...ui.picked].every(id => vault.v.data.items[id]?.done) ? btn('Not done', all(() => ({ done: '' }))) : [btn('Done', all(id => ({ done: vault.v.data.items[id].done || new Date().toISOString() }))), btn('Today', all(id => { const { ev } = vault.v.data.items[id]; return { date: today(), time: '', ev: ev && { ...ev, ...m.timing(0, 'date') } } })), btn('Urgent', all(() => ({ urgent: true }))),
     h('select', { class: 'field', 'aria-label': 'Move to project', onchange: e => { const p = e.target.value; all(() => ({ project: p === ' ' ? '' : p }))() } }, h('option', { value: '' }, 'Move to …'), h('option', { value: ' ' }, 'No project'), m.projects(vault.v.data).map(p => h('option', {}, p)))],
     btn('Delete', () => { const back = [...ui.picked].map(id => vault.remove(id)); ui.picked.clear(); draw(); toast(back.length + ' deleted.', 'Undo', () => { back.forEach(f => f?.()); draw() }) }), btn('Cancel', () => { ui.picked.clear(); draw() }, 'plain'))]
     : [mob && h('button', { type: 'button', class: 'ic', 'aria-label': 'Open menu', onclick: () => { ui.menu = !ui.menu; nav() } }, icon('menu', 28)), h('h1', {}, VIEWS[ui.view]), h('span', { class: 'n' }, count),
     ['today', 'diary'].includes(ui.view) && cloud.ready() && cloud.sources().length > 0 && h('button', { type: 'button', class: `ic ${cloud.reading() ? 'busy' : ''}`, 'aria-label': cloud.reading() ? 'Reading calendars …' : 'Refresh calendars', title: 'Refresh calendars', disabled: cloud.reading(), onclick: () => refresh() }, icon('refresh', 22)),
-    tags.length > 0 && h('select', { class: 'field', 'aria-label': 'Show tag', value: ui.tag, onchange: e => { ui.tag = e.target.value; list(); head(true) } }, h('option', { value: '' }, 'All tags'), tags.map(t => h('option', {}, t))), !mob && addForm()].filter(Boolean)));
-  if (mob) { if (!$('.bottom form') || $('.bottom input').value !== ui.draft) $('.bottom').replaceChildren(addForm()); $('.bottom').hidden = false } else { $('.bottom').replaceChildren(); $('.bottom').hidden = true }
+    !find && tags.length > 0 && h('select', { class: 'field', 'aria-label': 'Show tag', value: ui.tag, onchange: e => { ui.tag = e.target.value; list(); head(true) } }, h('option', { value: '' }, 'All tags'), tags.map(t => h('option', {}, t))), !mob && (find ? searchForm() : addForm())].filter(Boolean)));
+  if (mob) { const i = $('.bottom input'); if (!i || (i.type === 'search') !== find || i.value !== (find ? ui.q : ui.draft)) $('.bottom').replaceChildren(find ? searchForm() : addForm()); $('.bottom').hidden = false } else { $('.bottom').replaceChildren(); $('.bottom').hidden = true }
 }
 const finish = id => { const t = vault.v.data.items[id]; vault.edit(id, { done: t.done ? '' : new Date().toISOString() }); if (ui.sel === id) { ui.open = false; if (!t.done) ui.sel = null } draw(); toast(t.done ? 'Back on the list.' : 'Done.', 'Undo', () => { vault.edit(id, { done: t.done }); draw() }) };
 function list() {
-  const box = $('#list'); const top = box.scrollTop, mob = narrow.matches, gs = m.groups(ui.view, vault.v.data, cloud.state.events, now(), ui.tag, ui.far);
+  const box = $('#list'); const top = box.scrollTop, mob = narrow.matches, gs = shown();
   const row = r => {
     if (r.event) {
       const e = r.event, open = todos(e.id).filter(t => !t.done).length;
-      return h('button', { type: 'button', class: `row event ${!mob && ui.ev === e.id ? 'on' : ''}`, 'data-ev': e.id, onclick: () => selectEvent(e.id) }, dot(e.color, e.cal), h('span', { class: 'w' }, hours(e)), h('span', { class: 't' }, e.title), open > 0 && sign('todos', open + (open === 1 ? ' to-do' : ' to-dos')), e.mine && sign('note', 'My notes'), e.missing && h('small', {}, 'Not in the calendar any more'));
+      return h('button', { type: 'button', class: `row event ${!mob && ui.ev === e.id ? 'on' : ''}`, 'data-ev': e.id, onclick: () => selectEvent(e.id) }, dot(e.color, e.cal), h('span', { class: 'w' }, ui.view === 'search' && m.dayName(m.eventStart(e), now()) + ', ', hours(e)), h('span', { class: 't' }, e.title), open > 0 && sign('todos', open + (open === 1 ? ' to-do' : ' to-dos')), e.mine && sign('note', 'My notes'), e.missing && h('small', {}, 'Not in the calendar any more'));
     }
     const t = r.task, by = m.byText(r.due, now()), when = m.dueText(r.due, now()).replace(ui.view === 'today' ? /^Today ?/ : '', '') || (t.urgent ? 'Urgent' : ''), info = [ui.view !== 'projects' && t.project, ...t.tags].filter(Boolean).join(' · '), icons = [t.ev && icon('link', 18), t.links.length > 0 && icon('clip', 18)];
     return h('div', { class: `row ${r.status} ${!mob && !ui.ev && ui.sel === t.id ? 'on' : ''}`, 'data-id': t.id },
@@ -125,9 +130,9 @@ function list() {
         : [h('input', { class: 't', 'aria-label': 'Task title', value: t.title, onfocus: () => select(t.id), oninput: e => { vault.edit(t.id, { title: e.target.value }); const o = $('#entry .title'); if (o && ui.sel === t.id) o.value = e.target.value }, onkeydown: e => { if (e.key === 'Enter') e.target.blur() } }), h('span', { class: 'is' }, icons), h('span', { class: 'm' }, info), by && h('span', { class: 'by' }, by), h('span', { class: 'd' }, when)],
       h('button', { type: 'button', class: 'ic', 'aria-label': (t.done ? 'Not done: ' : 'Mark done: ') + t.title, onclick: () => finish(t.id) }, icon(t.done ? 'undo' : 'done', 24)));
   };
-  const EMPTY = { inbox: 'Nothing in the inbox.', today: 'Nothing for today.', diary: 'No tasks with a date and no appointments.', planned: 'No tasks with a date yet.', projects: 'No projects yet. Choose a task and give it a project.', done: 'Nothing done yet.' };
+  const EMPTY = { inbox: 'Nothing in the inbox.', today: 'Nothing for today.', diary: 'No tasks with a date and no appointments.', planned: 'No tasks with a date yet.', projects: 'No projects yet. Choose a task and give it a project.', done: 'Nothing done yet.', search: ui.q.trim() ? 'Nothing found.' : 'Searches to-dos, done to-dos and appointments, with their notes, projects and tags.' };
   const later = ui.view === 'diary' && !ui.far && [...cloud.state.events.values()].some(e => m.daysFrom(m.eventStart(e), now()) > 60) && btn('Show later appointments', () => { ui.far = true; list() }, 'plain');
-  box.replaceChildren(...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag ? 'No tasks with this tag here.' : EMPTY[ui.view])]), ...(later ? [later] : [])); box.scrollTop = top;
+  box.replaceChildren(...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag && ui.view !== 'search' ? 'No tasks with this tag here.' : EMPTY[ui.view])]), ...(later ? [later] : [])); box.scrollTop = top;
 }
 const mark = () => { for (const r of document.querySelectorAll('.row')) r.classList.toggle('on', !narrow.matches && (ui.ev ? r.dataset.ev === ui.ev : !!ui.sel && r.dataset.id === ui.sel)) };
 function select(id) { if (ui.sel === id && !ui.ev) return; Object.assign(ui, { sel: id, ev: null, from: null, newProject: false }); mark(); entry() }

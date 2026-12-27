@@ -100,6 +100,13 @@ test('today: to-dos first, then appointments', () => {
   assert.deepEqual(m.groups('today', d, ev, now).map(g => [g.name, ...g.rows.map(r => r.task?.title ?? r.event.title)]), [['Overdue', 'late'], ['To-dos', 'running', 'now', 'last'], ['Appointments', 'trip', 'x']]);
   assert.deepEqual(m.groups('today', m.blank(), new Map(), now), []);
 });
+test('search', () => {
+  const d = m.blank(), ev = new Map([['b', { id: 'b', title: 'Café visit', start: '2027-01-09', allDay: true }], ['a', { id: 'a', title: 'Lunch', place: 'Cafe Nord', start: '2027-01-06', allDay: true }], ['z', { id: 'z', title: 'cafe', start: '2027-01-01', end: '2027-01-02', allDay: true }]]);
+  Object.entries({ one: { notes: 'Meet in the CAFÉ' }, two: { tags: ['cafe'], done: '2027-01-01T10:00:00.000Z' }, three: { project: 'Garden' } }).forEach(([k, o]) => { d.items[k] = T({ title: k, ...o }) });
+  const find = (q, most) => m.search(q, d, ev, now, most).map(g => [g.name, ...g.rows.map(r => r.task?.title ?? r.event.id)]);
+  assert.deepEqual(find('cafe'), [['To-dos', 'one'], ['Appointments', 'a', 'b', 'z'], ['Done', 'two']]); assert.deepEqual(find(' café MEET '), [['To-dos', 'one']]); assert.deepEqual(find('gard'), [['To-dos', 'three']]);
+  assert.deepEqual(find('cafe', 2)[1], ['Appointments (first 2 of 3)', 'a', 'b']); assert.deepEqual([find(' '), find('nothing')], [[], []]);
+});
 test('views', () => {
   const d = m.blank(); d.items.a = T({ title: 'late', date: '2027-01-02' }); d.items.b = T({ title: 'p', project: 'Flat', tags: ['phone'] });
   const ev = new Map([['e', { id: 'e', title: 'Dentist', start: new Date('2027-01-04T15:30').toISOString(), end: new Date('2027-01-04T16:30').toISOString() }], ['o', { id: 'o', title: 'over', start: '2027-01-01', end: '2027-01-02', allDay: true }]]);
