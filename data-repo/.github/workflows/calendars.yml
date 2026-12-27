@@ -1,0 +1,28 @@
+name: Read calendars
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    paths: [public-key.json, calendars.mjs, .github/workflows/calendars.yml]
+permissions:
+  contents: write
+concurrency: calendars
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read calendars
+        env:
+          SECRETS: ${{ toJSON(secrets) }}
+        run: node calendars.mjs
+      - name: Save changes
+        run: |
+          git add -A calendars
+          if ! git diff --cached --quiet; then
+            git -c user.name='MyThings calendar job' -c user.email='actions@users.noreply.github.com' commit -qm 'Update appointments'
+            for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+          fi
+          if [ -f /tmp/calendar-failed ]; then echo 'At least one calendar could not be read.'; exit 1; fi
