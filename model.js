@@ -72,12 +72,17 @@ export function groups(view, data, events, now, tag = '', far = false) { // far:
   if (view === 'done') return [{ name: '', rows: all.filter(t => t.done).sort((a, b) => a.done < b.done ? 1 : -1).slice(0, 300).map(row) }];
   if (view === 'projects') return names(live.map(t => t.project)).map(name => ({ name, project: true, rows: live.filter(t => t.project === name).map(row).sort(soonest) }));
   const rows = live.map(row).filter(r => r.due).map(r => ({ at: r.due.at, ...r }));
-  if (view === 'diary') for (const e of events.values()) {
+  if (view === 'diary' || view === 'today') for (const e of events.values()) {
     const at = eventStart(e), k = daysFrom(at, now);
     // an appointment is shown until it is over; one that lasts several days is shown today until then
     const end = eventEnd(e) ?? at;
     if ((k > 60 && !far) || (k < 0 && end <= now)) continue;
     rows.push({ at: k < 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : at, event: e });
+  }
+  if (view === 'today') { // to-dos first, the overdue ones on top; then the day's appointments
+    const todo = rows.filter(r => r.task && (r.status === 'late' || daysFrom(r.at, now) <= 0 || (r.due.deadline && daysFrom(r.due.deadline, now) <= 0))).sort(soonest), late = r => r.status === 'late';
+    return [{ name: 'Overdue', rows: todo.filter(late) }, { name: 'To-dos', rows: todo.filter(r => !late(r)) },
+      { name: 'Appointments', rows: rows.filter(r => r.event && daysFrom(r.at, now) === 0).sort((a, b) => a.at - b.at) }].filter(g => g.rows.length);
   }
   const out = [];
   for (const r of rows.sort((a, b) => a.at - b.at)) {

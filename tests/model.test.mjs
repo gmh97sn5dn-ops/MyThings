@@ -93,6 +93,13 @@ END:VCALENDAR`.replace(/\n/g, '\r\n');
   assert.equal(e[2].id, 'CAL_WORK|w|2027-01-18T09:00:00');
   assert.equal(calendarName(ics.replace('VERSION:2.0', 'X-WR-CALNAME:Work')), 'Work');
 });
+test('today: to-dos first, then appointments', () => {
+  const d = m.blank(), day = n => `2027-01-0${n}`, ev = new Map([['x', 4], ['y', 5]].map(([id, n]) => [id, { id, title: id, start: new Date(day(n) + 'T00:30').toISOString(), end: new Date(day(n) + 'T23:30').toISOString() }]));
+  ev.set('trip', { id: 'trip', title: 'trip', start: day(3), end: day(6), allDay: true });
+  Object.entries({ late: { date: day(2) }, now: { date: day(4) }, running: { date: day(2), deadline: day(9) }, last: { date: day(6), deadline: day(4) }, next: { date: day(5) }, none: {}, done: { date: day(4), done: 'x' } }).forEach(([k, o]) => { d.items[k] = T({ title: k, ...o }) });
+  assert.deepEqual(m.groups('today', d, ev, now).map(g => [g.name, ...g.rows.map(r => r.task?.title ?? r.event.title)]), [['Overdue', 'late'], ['To-dos', 'running', 'now', 'last'], ['Appointments', 'trip', 'x']]);
+  assert.deepEqual(m.groups('today', m.blank(), new Map(), now), []);
+});
 test('views', () => {
   const d = m.blank(); d.items.a = T({ title: 'late', date: '2027-01-02' }); d.items.b = T({ title: 'p', project: 'Flat', tags: ['phone'] });
   const ev = new Map([['e', { id: 'e', title: 'Dentist', start: new Date('2027-01-04T15:30').toISOString(), end: new Date('2027-01-04T16:30').toISOString() }], ['o', { id: 'o', title: 'over', start: '2027-01-01', end: '2027-01-02', allDay: true }]]);

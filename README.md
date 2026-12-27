@@ -1,6 +1,6 @@
 # MyThings
 
-A slim getting-things-done app for one person: inbox, diary, planned tasks and projects. It runs in the browser on Mac, iPad and iPhone, and offline once it has been opened.
+A slim getting-things-done app for one person: inbox, today, diary, planned tasks and projects. It runs in the browser on Mac, iPad and iPhone, and offline once it has been opened.
 
 **App:** https://gmh97sn5dn-ops.github.io/MyThings/
 
