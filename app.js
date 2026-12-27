@@ -39,7 +39,7 @@ function locked() {
   if (dlg.open) dlg.close(); $('#toast').replaceChildren(); cloud.forget(); Object.assign(ui, { sel: null, open: false, menu: false, draft: '', tag: '' }); ui.picked.clear();
   const f = form([icon('lock', 40), h('h1', {}, 'MyThings'), user(), pass('Passphrase', 'p1', 'current-password'), keepBox()], async x => { await vault.unlock(x.p1, !!x.keep); started() }, 'Unlock'); gate(f); f.p1.focus();
 }
-async function started() { await cloud.readCalendars(); draw(); cloud.sync() }
+async function started() { cloud.readCalendars(); draw(); cloud.sync() }
 
 /* ---------- drawing ---------- */
 const now = () => new Date(), task = () => vault.v.data.items[ui.sel], typing = () => document.activeElement?.matches?.('#entry input:not([type=checkbox]),#entry textarea,#list input.t,.add input') && !!document.activeElement.value;
@@ -85,7 +85,8 @@ function list() {
       h('button', { type: 'button', class: 'ic', 'aria-label': (t.done ? 'Not done: ' : 'Mark done: ') + t.title, onclick: () => finish(t.id) }, icon(t.done ? 'undo' : 'done', 24)));
   };
   const EMPTY = { inbox: 'Nothing in the inbox.', diary: 'No tasks with a date and no appointments.', planned: 'No tasks with a date yet.', projects: 'No projects yet. Choose a task and give it a project.', done: 'Nothing done yet.' };
-  box.replaceChildren(...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag ? 'No tasks with this tag here.' : EMPTY[ui.view])])); box.scrollTop = top;
+  const refresh = ui.view === 'diary' && !ui.picked.size && cloud.calendars(vault.v.data).length > 0 && h('div', { class: 'refresh' }, h('a', { class: 'btn plain', href: RUN }, '1. Refresh calendars'), btn('2. Paste', () => paste(), 'plain'));
+  box.replaceChildren(...(refresh ? [refresh] : []), ...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag ? 'No tasks with this tag here.' : EMPTY[ui.view])])); box.scrollTop = top;
 }
 function select(id) { if (ui.sel === id) return; ui.sel = id; ui.newProject = false; for (const r of document.querySelectorAll('.row[data-id]')) r.classList.toggle('on', r.dataset.id === id); entry() }
 function rename(old) { dialog('Rename project', form([h('label', { class: 'f' }, 'Name', h('input', { class: 'field', name: 'n', value: old, required: true }))], x => { const n = x.n.trim(); if (!n) return; for (const [id, t] of Object.entries(vault.v.data.items)) if (t.project === old) vault.edit(id, { project: n }); dlg.close(); draw() }, 'Rename')) }
@@ -132,13 +133,14 @@ function settings() {
   const copy = t => navigator.clipboard.writeText(t).then(() => toast('Copied.'), () => toast('Copying is not possible here.'));
   dialog('Settings',
     h('h2', {}, 'Sync between your devices'),
-    conf ? [h('p', {}, `Connected to ${conf.repo}. `, h('b', {}, cloud.state.text)), cloud.state.box && form([user(), pass('New passphrase', 'p1', 'current-password')], async x => { await cloud.adopt(cloud.state.box, x.p1); await cloud.sync(); draw(); settings() }, 'Continue with it'), h('div', { class: 'foot' }, btn('Sync now', wait(cloud.sync)), btn('Disconnect this device', wait(async () => { await vault.setConf(null); await cloud.readCalendars(); cloud.forget() }), 'plain'))]
+    conf ? [h('p', {}, `Connected to ${conf.repo}. `, h('b', {}, cloud.state.text)), cloud.state.box && form([user(), pass('New passphrase', 'p1', 'current-password')], async x => { await cloud.adopt(cloud.state.box, x.p1); await cloud.sync(); draw(); settings() }, 'Continue with it'), h('div', { class: 'foot' }, btn('Sync now', wait(cloud.sync)), btn('Disconnect this device', wait(async () => { await vault.setConf(null); cloud.state.text = ''; cloud.state.bad = false; cloud.state.box = null }), 'plain'))]
       : [h('ol', {}, h('li', {}, out(KEY, 'Create an access key on GitHub'), '. Under "Repository access", choose "Only select repositories" and then MyThings-data. The permissions are already filled in: Contents and Gists.'), h('li', {}, 'Copy the key and paste it here. Keep it in your password manager for your other devices.')),
       form(repoFields(), async x => { const r = await cloud.look(x.repo, x.token); if (!r.box) { await vault.setConf(r.conf); await cloud.sync(); if (cloud.state.bad) toast(cloud.state.text); draw(); return settings() }
         dialog('Tasks found', h('p', {}, 'This repository already holds tasks. They are brought together with the ones on this device. From then on, this device uses the passphrase of the repository.'), form([user(), pass('Passphrase of these tasks', 'p1', 'current-password')], async y => { await cloud.adopt(r.box, y.p1); await vault.setConf(r.conf); await cloud.sync(); draw(); settings() }, 'Bring together')) }, 'Connect')],
     h('h2', {}, 'Calendars shown in MyThings'),
-    !conf ? h('p', {}, 'Connect your repository first.') : [cloud.state.calendars.length ? h('p', {}, cloud.state.calendars.map(c => `${c.name} (${c.count} appointments)`).join(', ')) : h('p', {}, 'None yet.'),
-      h('ol', {}, h('li', {}, 'Copy the address of the calendar. Google: Settings, your calendar, "Secret address in iCal format". Apple: share the calendar as a public calendar and copy its link.'), h('li', {}, out(`https://github.com/${conf.repo}/settings/secrets/actions/new`, 'Add it as a secret on GitHub'), '. The name must start with CAL_, for example CAL_WORK or CAL_FAMILY. Paste the address as the secret.'), h('li', {}, 'Appointments are read about once an hour. To do it at once, open ', out(`https://github.com/${conf.repo}/actions/workflows/calendars.yml`, 'Read calendars'), ' and tap "Run workflow", then sync here.')), h('p', {}, 'Never paste a secret calendar address anywhere else.')],
+    cloud.calendars(vault.v.data).map(c => h('div', { class: 'cal' }, h('span', {}, h('b', {}, c.name), `, ${c.events.length} appointments, read ${m.dayName(new Date(c.read), now())} ${m.clock(new Date(c.read))}`), btn('Remove', () => { cloud.dropCalendar(c.name); settings() }, 'plain'))),
+    h('div', { class: 'foot' }, h('a', { class: 'btn', href: RUN }, '1. Run shortcut'), btn('2. Paste', () => paste().then(ok => ok && settings())), btn('Open a calendar file', () => { const i = h('input', { type: 'file', accept: '.ics,text/calendar', onchange: async () => { if (await take(await i.files[0].text())) settings() } }); i.click() }, 'plain')),
+    h('details', {}, h('summary', {}, 'Set up the shortcut (once)'), h('ol', {}, SETUP.map(s => h('li', {}, s))), h('p', {}, 'The addresses stay in the Shortcuts app on your Apple devices. MyThings receives only the appointments, encrypts them and syncs them to your other devices.')),
     h('h2', {}, 'Your tasks in other calendars'),
     !conf ? h('p', {}, 'Connect your repository first.') : feed ? [h('p', {}, 'Subscribe to this address in Apple Calendar or Google Calendar. Google may take up to a day to show changes. Anyone who has the address can read the shortened titles and times.'), h('code', {}, feed.url), h('div', { class: 'foot' }, btn('Copy address', () => copy(feed.url)), btn('Switch off', wait(async () => { await cloud.stopFeed() }), 'plain'))]
       : [h('p', {}, 'Creates an address with the shortened titles and times of your planned tasks. It is not encrypted: anyone who has the address can read it. Notes, links, projects and tags are never included.'), h('div', { class: 'foot' }, btn('Create address', wait(cloud.startFeed)))],
@@ -146,6 +148,10 @@ function settings() {
     h('div', { class: 'foot' }, btn('Change passphrase', () => dialog('Change passphrase', h('p', {}, 'Your other devices ask for the new one at their next sync. Older backups still open with the old one.'), form([user(), pass('Current passphrase', 'p0', 'current-password'), pass('New passphrase', 'p1', 'new-password'), pass('Again', 'p2', 'new-password')], async x => { twoPass(x); await cloud.changePassphrase(x.p0, x.p1); dlg.close(); toast('Passphrase changed.') }, 'Change'))), btn('Save encrypted backup', backup)),
     h('p', { class: 'n' }, 'MyThings ' + VERSION));
 }
+const RUN = 'shortcuts://run-shortcut?name=MyThings%20calendars';
+const SETUP = ['Copy the address of each calendar. Google Calendar on a computer: Settings, your calendar, "Secret address in iCal format". Apple Calendar: share the calendar as a public calendar and copy its link. Change "webcal://" at the start to "https://".', 'Open the Shortcuts app, tap + and name the new shortcut "MyThings calendars".', 'Add the action "URL" and paste the addresses, each as its own entry.', 'Add the action "Get Contents of URL".', 'Add the action "Get Text from Input".', 'Add the action "Combine Text", with new lines.', 'Add the action "Copy to Clipboard".', 'Run it once and allow it to connect to the addresses.'];
+async function take(text) { try { const n = await cloud.takeCalendars(text); toast('Read: ' + n.join(', ') + '.'); return true } catch (e) { toast(e.message); return false } }
+async function paste() { let t; try { t = await navigator.clipboard.readText() } catch { toast('Pasting was not allowed.'); return false } return take(t) }
 async function backup() {
   await vault.save(); const f = new File([JSON.stringify((await kv.get('data')).box)], `mythings-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => { });
@@ -154,7 +160,7 @@ async function backup() {
 
 /* ---------- running ---------- */
 let later; vault.on.change = () => { clearTimeout(later); later = setTimeout(cloud.sync, 2500) };
-vault.on.outside = outside; vault.on.lock = locked; vault.on.error = t => toast(t);
+vault.on.outside = () => { cloud.readCalendars(); outside() }; vault.on.lock = locked; vault.on.error = t => toast(t);
 cloud.state.on = () => { if (vault.v && $('nav')) nav() };
 narrow.addEventListener('change', () => draw());
 let day = new Date().getDate(), minute = 0;

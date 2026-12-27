@@ -21,7 +21,7 @@ export async function resume() { // within the hour, without the passphrase
   try { await begin(await c.open(d.box, s.lock), s.lock, d.rev, true, await readConf(s.lock)); v.until = s.until; return true } catch { await kv.del('session'); return false }
 }
 const readConf = async lock => { const b = await kv.get('conf'); try { return b ? await c.open(b, lock) : null } catch { return null } };
-export async function setConf(conf, me = v) { me.conf = conf; if (conf) await kv.put('conf', await c.seal(conf, me.lock)); else { await kv.del('conf'); await kv.del('cals') } }
+export async function setConf(conf, me = v) { me.conf = conf; if (conf) await kv.put('conf', await c.seal(conf, me.lock)); else await kv.del('conf') }
 
 export function save(me = v) {
   me.dirty = true;

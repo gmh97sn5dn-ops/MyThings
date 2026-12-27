@@ -1,11 +1,10 @@
 /* Keeps your devices together through your private GitHub repository. Only encrypted data leaves this device,
    except for the calendar link (shortened titles and times), if you switch it on.
-   data.json            your tasks, encrypted
-   public-key.json      lets the calendar job lock appointments, not open them
-   calendars/*.json     appointments, written by the calendar job, encrypted */
+   data.json            your tasks and appointments, encrypted.
+   Appointments are part of it. */
 import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
 import { merge, differs, baseOf, blank, calendarFile } from './model.js';
-export const state = { text: '', bad: false, box: null, on() { }, events: new Map(), calendars: [] };
+export const state = { text: '', bad: false, box: null, on() { }, events: new Map() };
 const tell = (text, bad = false) => { state.text = text; state.bad = bad; state.on() };
 export async function gh(conf, path, { method = 'GET', body, raw } = {}) {
   const r = await fetch('https://api.github.com' + path, { method, cache: 'no-store', signal: AbortSignal.timeout(60000), headers: { Authorization: 'Bearer ' + conf.token, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, body: body && JSON.stringify(body) });
@@ -44,33 +43,33 @@ async function run(me) {
       theirs = await c.open(box, me.lock);
     }
     state.box = null; if (!open(me)) return;
-    if (!me.data.meta.pair && !theirs?.meta.pair) { const pair = await c.newPair(); if (!open(me)) return; me.data.meta.pair = { v: pair, updated: new Date().toISOString() } }
     // from here to "sent" without a pause, so that nothing typed meanwhile gets lost
     const before = me.data; me.data = merge(me.data, theirs ?? blank(), conf.base); const news = differs(before, me.data), send = !theirs || differs(theirs, me.data), sent = structuredClone(me.data);
-    if (news) { vault.save(me); vault.on.outside() }
+    if (news) { vault.save(me); readCalendars(); vault.on.outside() }
     if (send) try { await put(conf, 'data.json', JSON.stringify(await c.seal(sent, me.lock)), sha, 'Update tasks') } catch (e) { if ([409, 422].includes(e.status) && i < 4) continue; throw e } // another device was faster
     if (!open(me)) return; conf.base = baseOf(sent); await vault.setConf(conf, me);
-    const pub = JSON.stringify({ pub: sent.meta.pair.v.pub, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
-    if (!files.has('public-key.json') || JSON.parse(await gh(conf, `/repos/${conf.repo}/git/blobs/${files.get('public-key.json')}`, { raw: true })).pub.n !== sent.meta.pair.v.pub.n) await put(conf, 'public-key.json', pub, files.get('public-key.json'), 'Update public key');
-    await calendars(me, files); if (!open(me)) return;
     await publish(me); if (!open(me)) return;
     return tell('Synced at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
   }
 }
-async function calendars(me, files) {
-  const old = await kv.get('cals') ?? {}, now = {}; let fresh = false;
-  for (const [path, sha] of files) if (/^calendars\/CAL_\w+\.json$/.test(path)) { if (old[path]?.sha === sha) now[path] = old[path]; else { now[path] = { sha, box: await blob(me.conf, sha) }; fresh = true } }
-  if (fresh || Object.keys(old).length !== Object.keys(now).length) { if (!open(me)) return; await kv.put('cals', now); await readCalendars() }
+/* Collects the appointments, and moves tasks along with their appointment. They are kept as meta "cal:<name>" = {read, events} */
+export const calendars = d => Object.entries(d.meta).filter(([k, x]) => k.startsWith('cal:') && x.v).map(([k, x]) => ({ name: k.slice(4), ...x.v })).sort((a, b) => a.name.localeCompare(b.name));
+export function readCalendars() {
+  const me = vault.v, events = new Map(); if (!me) return;
+  for (const c of calendars(me.data)) for (const e of c.events) events.set(e.id, { ...e, cal: c.name });
+  state.events = events;
+  for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, at: e.start, allDay: !!e.allDay, title: e.title } }) }
 }
-/* Opens the appointments stored on this device, and moves tasks along with their appointment */
-export async function readCalendars() {
-  const me = vault.v, pair = me?.data.meta.pair?.v, events = new Map(), found = [];
-  if (pair) for (const { box } of Object.values(await kv.get('cals') ?? {})) try { const k = await c.openCalendar(box, pair.priv); found.push({ name: k.name, count: k.events.length }); for (const e of k.events) events.set(e.id, { ...e, cal: k.name }) } catch { found.push({ name: 'A calendar that could not be opened', count: 0 }) }
-  if (vault.v !== me) return; state.events = events; state.calendars = found;
-  if (me) for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, at: e.start, allDay: !!e.allDay, title: e.title } }) }
-  vault.on.outside();
+/* Takes in calendars from the clipboard or a file. A calendar with the same name is replaced. */
+export async function takeCalendars(text) {
+  const { readText } = await import('./appointments.js'); let found;
+  try { found = readText(text) } catch { throw Error('This calendar could not be read.') }
+  if (!found.size) throw Error('No calendar found. Please run the shortcut first, then paste.');
+  if (!vault.v) return []; const read = new Date().toISOString(); for (const [name, events] of found) vault.setMeta('cal:' + name, { read, events });
+  readCalendars(); vault.on.outside(); vault.on.change(); return [...found.keys()];
 }
-export function forget() { state.events = new Map(); state.calendars = []; state.box = null; state.text = ''; state.bad = false }
+export function dropCalendar(name) { vault.setMeta('cal:' + name, null); readCalendars(); vault.on.outside(); vault.on.change() }
+export function forget() { state.events = new Map(); state.box = null; state.text = ''; state.bad = false }
 
 /* The calendar link: a file at an unguessable address (a "secret gist") that calendar apps can subscribe to */
 const FILE = 'mythings.ics'; let last = '';

@@ -26,15 +26,3 @@ export async function open(box, lock) {
   catch { throw Error('That passphrase does not open your tasks.') }
 }
 export const lockFor = (passphrase, box) => makeLock(passphrase, check(box).kdf.salt, box.kdf.iterations);
-
-/* Appointments: the calendar job may only lock them, with the public key. The private key is inside your encrypted data. */
-const RSA = { name: 'RSA-OAEP', hash: 'SHA-256' };
-export async function newPair() {
-  const p = await crypto.subtle.generateKey({ ...RSA, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
-  return { pub: await crypto.subtle.exportKey('jwk', p.publicKey), priv: await crypto.subtle.exportKey('jwk', p.privateKey) };
-}
-export async function openCalendar(box, priv) {
-  const rsa = await crypto.subtle.importKey('jwk', priv, RSA, false, ['decrypt']);
-  const raw = await crypto.subtle.decrypt(RSA, rsa, unb64(box.key)), key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.data))));
-}
