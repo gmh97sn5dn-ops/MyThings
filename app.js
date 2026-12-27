@@ -112,7 +112,7 @@ function head(keep) { // keep: leave the "new task" field alone while someone ty
 }
 const finish = id => { const t = vault.v.data.items[id]; vault.edit(id, { done: t.done ? '' : new Date().toISOString() }); if (ui.sel === id) { ui.open = false; if (!t.done) ui.sel = null } draw(); toast(t.done ? 'Back on the list.' : 'Done.', 'Undo', () => { vault.edit(id, { done: t.done }); draw() }) };
 function list() {
-  const box = $('#list'); box.className = ui.view === 'today' ? 'diary' : ui.view; const top = box.scrollTop, mob = narrow.matches, gs = m.groups(ui.view, vault.v.data, cloud.state.events, now(), ui.tag, ui.far);
+  const box = $('#list'); const top = box.scrollTop, mob = narrow.matches, gs = m.groups(ui.view, vault.v.data, cloud.state.events, now(), ui.tag, ui.far);
   const row = r => {
     if (r.event) {
       const e = r.event, open = todos(e.id).filter(t => !t.done).length;

@@ -43,27 +43,28 @@ header h1{font-size:25px;line-height:1.1}header .n{font-size:14px;color:var(--so
 header .add{flex:0 1 460px;margin-left:auto}header select{width:auto;max-width:150px;flex:none}
 .bulk{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:8px 0}.bulk b{margin-right:auto}.bulk select{width:150px;min-height:44px}
 #list{flex:1 1 50%;overflow-y:auto;padding:6px 10px 12px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-#list h2{display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 10px 0;font-size:14px;color:var(--soft)}#list h2 .btn{margin-left:auto;font-size:14px;min-height:36px;font-weight:400}
-.row{display:flex;align-items:center;min-height:48px;margin:4px 0;background:var(--card);border-radius:var(--round)}
+#list h2{display:flex;align-items:center;gap:8px;min-height:30px;padding:6px 10px 0;font-size:13px;color:var(--soft)}#list h2 .btn{margin-left:auto;font-size:13px;min-height:30px;font-weight:400}
+.row{display:flex;align-items:center;min-height:32px;margin:1px 0;border-radius:8px;font-size:14px}.row:not(.event,.late,.soon):hover{background:var(--card)}
+.row input[type=checkbox],.todo input[type=checkbox]{width:16px;height:16px}
 .row.late{background:var(--red);color:var(--redtext)}.row.soon{background:var(--yellow);color:var(--yellowtext)}
 .row.on{background:var(--on);box-shadow:inset 0 0 0 1.5px var(--edge)}.row.late.on,.row.soon.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--edge)}.row.late.on{background:var(--red)}.row.soon.on{background:var(--yellow)}
-.row .box{width:48px;min-height:48px;display:flex;align-items:center;justify-content:center;flex:none}
-.row input.t{flex:1;height:42px;padding:0 4px;border:0;background:none;font-size:16px;font-weight:500;text-overflow:ellipsis}.row input.t:focus-visible{outline:0}
-.row .is{display:flex;gap:8px;padding:0 12px;flex:none}.row .m{width:170px;flex:none;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .d{width:140px;flex:none;font-size:14px;font-weight:500;text-align:right}
-.row .by{flex:none;padding-left:10px;font-size:14px;white-space:nowrap}#list.diary .row .by{font-size:13px}
+.row .ic{min-height:32px}.row .ic svg{width:20px;height:20px}.row:not(.late,.soon) :is(.ic,.is,.m,.d,.by){color:var(--soft)}
+.row .box{width:48px;min-height:32px;display:flex;align-items:center;justify-content:center;flex:none}
+.row input.t{flex:1;height:30px;padding:0 4px;border:0;background:none;font-size:14px;text-overflow:ellipsis}.row input.t:focus-visible{outline:0}
+.row .is{display:flex;gap:8px;padding:0 12px;flex:none}.row .m{width:170px;flex:none;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .d{width:140px;flex:none;font-size:13px;text-align:right}
+.row .by{flex:none;padding-left:10px;font-size:13px;white-space:nowrap}
 .row.late :focus-visible,.row.soon :focus-visible{outline-color:currentColor;outline-offset:-3px}
-.row .open{flex:1;min-height:62px;padding:8px 0;border:0;background:none;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:3px}
-.row .open b{font-size:16px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}.row .open span{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px}.row .open i{font-style:normal;font-weight:600}
+.row .open{flex:1;min-height:40px;padding:4px 0;border:0;background:none;text-align:left;display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:1px 12px} /* details stand beside a short title and below a long one */
+.row .open b{flex:1 1 auto;font-size:15px;font-weight:400;line-height:1.3;overflow-wrap:anywhere}.row .open span{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px}.row .open i{font-style:normal}.row:not(.late,.soon) .open span{color:var(--soft)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:5px;flex:none;background:var(--grey)}.dot.blue{background:var(--blue)}.dot.green{background:var(--green)}.dot.violet{background:var(--violet)}.dot.cyan{background:var(--cyan)}.dot.pink{background:var(--pink)}
 .info .dot{margin-right:7px}
 .swatches{display:flex}.swatches button{width:34px;height:40px;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center}.swatches .dot{width:18px;height:18px;border-radius:9px}.swatches [aria-pressed=true] .dot{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--text)}
 button.event{width:100%;min-height:30px;margin:0;padding:3px 14px 3px 19px;gap:12px;border:0;background:none;font-size:14px;line-height:1.35;text-align:left}button.event:hover{background:var(--card)}button.event.on{background:var(--on)}
 .sign{display:flex;flex:none;color:var(--soft)}
 .event .t{flex:0 1 auto;overflow-wrap:anywhere}.event .w{min-width:84px;flex:none;color:var(--soft);font-size:13px;white-space:nowrap}.event small{font-size:13px;color:var(--soft)}
-#list.diary h2{min-height:30px;padding-top:6px;font-size:13px}#list.diary .row:not(.event){min-height:38px;margin:2px 0;font-size:14px}#list.diary .row:not(.event) :is(.box,.ic){min-height:38px}#list.diary .row input.t{height:36px;font-size:14px}#list.diary .row :is(.d,.m){font-size:13px}
-.todo{display:flex;align-items:center;min-height:44px;background:var(--field);border:1px solid var(--line);border-radius:var(--round);margin-bottom:6px;font-size:15px}.todo.late{background:var(--red);border-color:var(--red);color:var(--redtext)}.todo.soon{background:var(--yellow);border-color:var(--yellow);color:var(--yellowtext)}.todo .box{width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;flex:none}
-.todo button{flex:1;min-height:44px;padding:4px 12px 4px 0;border:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.todo span{flex:1;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}.todo .gone{text-decoration:line-through}.todo b{font-size:14px}
+.todo{display:flex;align-items:center;min-height:34px;background:var(--field);border:1px solid var(--line);border-radius:var(--round);margin-bottom:4px;font-size:14px}.todo.late{background:var(--red);border-color:var(--red);color:var(--redtext)}.todo.soon{background:var(--yellow);border-color:var(--yellow);color:var(--yellowtext)}.todo .box{width:40px;min-height:34px;display:flex;align-items:center;justify-content:center;flex:none}
+.todo button{flex:1;min-height:34px;padding:4px 12px 4px 0;border:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.todo span{flex:1;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}.todo .gone{text-decoration:line-through}.todo b{font-size:13px;font-weight:400}
 .found{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.found span{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.found small{font-size:13px;color:var(--soft)}
 .found .text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
@@ -104,7 +105,7 @@ dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:
  .shell.menu::after{content:"";position:fixed;inset:0;background:var(--shade);z-index:4}
  nav button{flex-direction:row;justify-content:flex-start;gap:18px;padding:0 18px;font-size:19px;min-height:56px}.sync{font-size:13px}
  header{min-height:calc(60px + var(--top));padding:var(--top) 8px 0;gap:6px}header h1{font-size:23px;flex:1}header .n{padding-right:8px}header select{max-width:120px}
- button.event{min-height:40px;font-size:15px}#list.diary .row:not(.event),#list.diary .row:not(.event) :is(.box,.ic){min-height:46px}#list.diary .row .open{min-height:46px;padding:5px 0}
+ button.event,.row,.row :is(.box,.ic),.todo,.todo :is(.box,button){min-height:40px}button.event{font-size:15px}
  .bulk{padding:8px}.bulk b{width:100%}.bulk .btn{padding:0 10px}
  .bottom{padding:12px 12px calc(12px + var(--low));border-top:1px solid var(--line);flex:none}
  #entry{position:fixed;inset:0;z-index:3;border:0;background:var(--bg);padding:0;display:flex;flex-direction:column}
@@ -114,4 +115,4 @@ dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:
  .cols{flex-direction:column}.cols>div{flex:none}.b{order:-1}
 }
 
-@media(pointer:coarse){button.event{min-height:40px}#list.diary .row:not(.event),#list.diary .row:not(.event) :is(.box,.ic){min-height:44px}}
+@media(pointer:coarse){button.event,.row,.row :is(.box,.ic),.todo,.todo :is(.box,button){min-height:40px}.row input.t{height:38px}}
