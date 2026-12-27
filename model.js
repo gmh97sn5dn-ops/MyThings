@@ -3,7 +3,7 @@
 const HOUR = 36e5, DAY = 24 * HOUR;
 export const blank = () => ({ format: 'mythings', version: 1, items: {}, gone: {}, meta: {} });
 export const uid = () => crypto.randomUUID();
-export const newTask = title => ({ title, notes: '', project: '', tags: [], date: '', time: '', ev: null, urgent: false, links: [], done: '', created: new Date().toISOString() });
+export const newTask = title => ({ title, notes: '', project: '', tags: [], date: '', time: '', deadline: '', ev: null, urgent: false, links: [], done: '', created: new Date().toISOString() });
 // Every change gets a later time than the one before, even if the clock was set back
 export const stamp = old => new Date(Math.max(Date.now(), old ? Date.parse(old) + 1 : 0)).toISOString();
 
@@ -22,8 +22,13 @@ function shift(d, n, unit) { // days, weeks and months keep the time of day; the
   const r = new Date(d); if (unit !== 'month') { r.setDate(r.getDate() + n * (unit === 'week' ? 7 : 1)); return r }
   r.setDate(1); r.setMonth(r.getMonth() + n); r.setDate(Math.min(d.getDate(), new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate())); return r;
 }
-/* When is a task due? */
+/* When is a task planned, and by when must it be done? Returns {at, allDay, missing, deadline}. "only": there is just a deadline.
+   Tasks from before 0.9 have no "deadline". */
 export function due(t, events) {
+  const d = planned(t, events), end = t.deadline ? new Date(t.deadline + 'T23:59:59') : null;
+  return !end ? d : d ? { ...d, deadline: end } : { at: end, allDay: true, deadline: end, only: true };
+}
+function planned(t, events) {
   if (t.ev && t.ev.unit !== 'date') {
     const e = events.get(t.ev.id) ?? { start: t.ev.at, end: t.ev.end, allDay: t.ev.allDay, missing: true }, { n, unit } = offset(t.ev), missing = !!e.missing;
     const start = eventStart(e), end = eventEnd(e) ?? start, whole = e.allDay && !(n && (unit === 'minute' || unit === 'hour'));
@@ -37,8 +42,8 @@ export function due(t, events) {
 export const withOwn = (e, o) => o ? { ...e, source: e, title: o.title || e.title, mine: o.notes ?? '' } : e;
 export function status(t, d, now) {
   if (t.done) return '';
-  if (d && d.at < now) return 'late';
-  return t.urgent || (d && d.at - now <= DAY) ? 'soon' : '';
+  if (d && (d.deadline ?? d.at) < now) return 'late'; // with a deadline, a task is late only after it
+  return t.urgent || (d && Math.min(d.at, d.deadline ?? d.at) - now <= DAY) ? 'soon' : '';
 }
 const midnight = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
 export const daysFrom = (d, now) => midnight(d) - midnight(now);
@@ -48,7 +53,9 @@ export function dayName(d, now) {
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
 }
 export const clock = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-export const dueText = (d, now) => d ? dayName(d.at, now) + (d.allDay ? '' : ' ' + clock(d.at)) : '';
+export const dueText = (d, now) => d ? (d.only ? 'By ' : '') + dayName(d.at, now) + (d.allDay ? '' : ' ' + clock(d.at)) : '';
+
+export const byText = (d, now) => d?.deadline && !d.only && midnight(d.deadline) !== midnight(d.at) ? 'by ' + dayName(d.deadline, now) : '';
 
 export const tasks = data => Object.entries(data.items).map(([id, t]) => ({ id, ...t }));
 const names = list => [...new Set(list)].filter(Boolean).sort((a, b) => a.localeCompare(b));
@@ -74,7 +81,7 @@ export function groups(view, data, events, now, tag = '', far = false) { // far:
   }
   const out = [];
   for (const r of rows.sort((a, b) => a.at - b.at)) {
-    const name = r.status === 'late' ? 'Overdue' : dayName(r.at, now);
+    const name = r.status === 'late' ? 'Overdue' : dayName(r.due?.deadline && r.at < now ? now : r.at, now); // planned earlier, but there is still time: today
     let g = out.find(x => x.name === name); if (!g) out.push(g = { name, rows: [] });
     g.rows.push(r);
   }
@@ -116,10 +123,13 @@ export function calendarFile(data, events) {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MyThings//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:MyThings', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   for (const t of tasks(data).filter(t => !t.done).sort((a, b) => a.id < b.id ? -1 : 1)) {
     const d = due(t, events); if (!d) continue;
-    lines.push('BEGIN:VEVENT', 'UID:' + t.id + '@mythings', 'DTSTAMP:' + utc(new Date(t.updated)));
-    if (d.allDay) lines.push('DTSTART;VALUE=DATE:' + day(d.at), 'DTEND;VALUE=DATE:' + day(new Date(d.at.getFullYear(), d.at.getMonth(), d.at.getDate() + 1)));
-    else lines.push('DTSTART:' + utc(d.at), 'DTEND:' + utc(new Date(+d.at + HOUR / 2)));
-    lines.push('SUMMARY:' + esc(shorten(t.title)), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+    const entry = (id, title, at, allDay) => {
+      lines.push('BEGIN:VEVENT', `UID:${id}@mythings`, 'DTSTAMP:' + utc(new Date(t.updated)));
+      if (allDay) lines.push('DTSTART;VALUE=DATE:' + day(at), 'DTEND;VALUE=DATE:' + day(new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1)));
+      else lines.push('DTSTART:' + utc(at), 'DTEND:' + utc(new Date(+at + HOUR / 2)));
+      lines.push('SUMMARY:' + esc(shorten(title)), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+    };
+    if (!d.only) entry(t.id, t.title, d.at, d.allDay); if (d.deadline) entry(t.id + '-deadline', 'Deadline: ' + t.title, d.deadline, true);
   }
   return [...lines, 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }

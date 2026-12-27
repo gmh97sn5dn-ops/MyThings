@@ -1,8 +1,8 @@
 /* Reads tasks that were copied from another app as text, for example from Things: "- [ ] 27.12.2026 Title (15.01.2027)".
-   The date in front is only the day of copying and is left out. A date in brackets at the end is the due date. All other dates
+   The date in front is only the day of copying and is left out. A date in brackets at the end is the deadline. All other dates
    stay in the title. Lines below a task that belong to it become its notes.
    The other form is one task with its details: the title, the notes, and lines such as "When: Today" and "Deadline: 15. Jan 2027".
-   A task has one date here, so the deadline counts; a different day under "When" is then kept in the notes. Returns [{title, date, notes, project, tags, done}].
+   "When" is the date, "Deadline" the deadline. Returns [{title, date, deadline, notes, project, tags, done}].
    Things' JSON export holds more: see readJson. */
 const TASK = /^(?:[-*•–]\s*)?\[([ xX✓]?)\]\s*(.*)$|^[-*•–]\s+(.*)$/, DAY = '(?:(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})|(\\d{4})-(\\d{2})-(\\d{2}))', FIRST = new RegExp(`^${DAY}\\s+(?=\\S)`), LAST = new RegExp(`\\s*\\(${DAY}\\)$`);
 function take(pattern, s) { // [date, the text without it]; an impossible date stays in the text
@@ -25,18 +25,16 @@ function detail(task, line, now) { // "When: …" and the like; false = an ordin
   const x = LABEL.exec(line); if (!x) return false; const k = x[1].toLowerCase();
   if (/^(tag|etik)/.test(k)) { task.tags = [...new Set([...task.tags, ...x[2].split(',').map(t => t.trim().replace(/^#/, ''))])].filter(Boolean); return true }
   if (/^proj/.test(k)) { task.project = x[2].trim(); return true }
-  const d = day(x[2], now); if (d === null) return false; if (/^w/.test(k)) task.when = d; else task.date = d; return true;
+  const d = day(x[2], now); if (d === null) return false; if (/^w/.test(k)) task.date = d; else task.deadline = d; return true;
 }
-function finish({ when, ...t }) { // when and deadline become one date
-  let notes = t.notes.trim(); if (when && t.date && when !== t.date) notes += (notes ? '\n\n' : '') + 'Planned for: ' + when.split('-').reverse().join('.'); return { ...t, notes, date: t.date || when || '' };
-}
+const finish = t => ({ ...t, notes: t.notes.trim() });
 function detailed(lines, now) { // the details end a task; the next line begins another one
   const out = []; let task = null, ended = false, gap = false;
   for (const line of lines) {
     const s = line.trim(); if (!s) { gap = true; continue }
     if (/^[-–—_*]{3,}$/.test(s)) { task = null; continue }
     if (task && detail(task, s, now)) ended = true;
-    else if (!task || ended) { out.push(task = { title: s, date: '', notes: '', project: '', tags: [], done: false }); ended = false }
+    else if (!task || ended) { out.push(task = { title: s, date: '', deadline: '', notes: '', project: '', tags: [], done: false }); ended = false }
     else task.notes += (!task.notes ? '' : gap ? '\n\n' : '\n') + line.trimEnd();
     gap = false;
   }
@@ -62,8 +60,8 @@ function readJson(text, now) {
     const lost = [on && !when && !/^(anytime|someday)$/i.test(on) && 'When: ' + a.when, a.deadline && !deadline && 'Deadline: ' + a.deadline].filter(Boolean); // not understood: kept as text
     const notes = [str(a.notes), checks.join('\n'), (heading || str(a.heading)) && 'Heading: ' + (heading || str(a.heading)), ...lost].filter(Boolean).join('\n\n');
     if (title && (type === 'to-do' || (type === 'project' && (notes || when || deadline)))) { // a project becomes a task only if it says something itself
-      const clock = /^\d{1,2}:\d{2}$/.test(time) && (!deadline || deadline === when) ? time.padStart(5, '0') : '';
-      out.push({ ...finish({ title, when, date: deadline, notes, project: mine, tags: [...new Set(tagsOf(a))], done: !!(a.completed || a.canceled) }), time: clock, created: moment(a['creation-date']), finished: moment(a['completion-date']), things: str(item.id) });
+      const clock = when && /^\d{1,2}:\d{2}$/.test(time) ? time.padStart(5, '0') : '';
+      out.push({ title, date: when, deadline, notes, project: mine, tags: [...new Set(tagsOf(a))], done: !!(a.completed || a.canceled), time: clock, created: moment(a['creation-date']), finished: moment(a['completion-date']), things: str(item.id) });
     }
     let under = ''; for (const x of Array.isArray(a.items) ? a.items : []) under = add(x, mine, under) ?? under;
   };
@@ -81,7 +79,7 @@ export function readTasks(text, now = new Date()) {
     if ((x || !listed) && !(task && indent > base)) {
       const [, title] = take(FIRST, (x ? x[2] ?? x[3] : s).trim()); if (!title) continue; base = indent;
       const tags = [], rest = title.replace(/(?:\s+#[\p{L}][\p{L}\p{N}_-]*)+$/u, t => { tags.push(...t.trim().split(/\s+/).map(w => w.slice(1))); return '' });
-      const [day, short] = take(LAST, rest); out.push(task = { title: short || rest, date: day, notes: '', project, tags: [...new Set(tags)], done: !!x?.[1]?.trim() });
+      const [day, short] = take(LAST, rest); out.push(task = { title: short || rest, date: '', deadline: day, notes: '', project, tags: [...new Set(tags)], done: !!x?.[1]?.trim() });
     } else if (task && detail(task, s, now)) gap = false;
     else if (task) task.notes += (!task.notes ? '' : gap ? '\n\n' : '\n') + s;
     else project = s.replace(/:$/, ''); // a line above the first task

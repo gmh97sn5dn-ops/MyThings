@@ -23,6 +23,12 @@ test('before, after and fixed dates', () => {
   assert.equal(at(e, 0, 'date', { date: '2027-02-01' }), 'Mon 1 Feb'); assert.equal(at(e, 0, 'date'), null);
   assert.deepEqual([24, 336, 12, 0].map(off => m.offset({ off })), [{ n: -1, unit: 'day' }, { n: -2, unit: 'week' }, { n: -12, unit: 'hour' }, { n: 0, unit: 'hour' }]); assert.equal(m.timing(-2, 'day').off, 48);
 });
+test('planned date and deadline', () => {
+  const show = o => { const t = T(o), d = m.due(t, new Map()); return [m.dueText(d, now), m.byText(d, now), m.status(t, d, now)] }, d = m.blank();
+  assert.deepEqual(show({ date: '2027-03-09', time: '09:00', deadline: '2027-03-23' }), ['Tue 9 Mar 09:00', 'by Tue 23 Mar', '']); assert.deepEqual(show({ deadline: '2027-01-20' }), ['By Wed 20 Jan', '', '']);
+  assert.deepEqual(show({ date: '2027-01-02', deadline: '2027-01-20' }), ['Sat 2 Jan', 'by Wed 20 Jan', 'soon']); assert.equal(show({ date: '2027-01-04', deadline: '2027-01-03' })[2], 'late'); assert.deepEqual(show({ date: '2027-01-20', deadline: '2027-01-20' }), ['Wed 20 Jan', '', '']);
+  d.items.a = T({ title: 'a', date: '2027-01-02', deadline: '2027-01-20' }); assert.deepEqual(m.groups('diary', d, new Map(), now).map(g => g.name), ['Today']); assert.equal(m.calendarFile(d, new Map()).match(/SUMMARY:(a|Deadline: a)\r/g).length, 2);
+});
 test('own title and notes for an appointment', () => {
   const e = { id: 'a', title: 'Call', start: '2027-01-05T10:00:00.000Z', place: 'Room 1' }, r = m.withOwn(e, { title: 'My call', notes: 'n', place: 'x', start: '2027-01-05T12:00:00.000Z' });
   assert.deepEqual([r.title, r.mine, r.place, r.start, r.source], ['My call', 'n', 'Room 1', e.start, e]); assert.equal(m.withOwn(e, { notes: 'n' }).title, 'Call'); assert.equal(m.withOwn(e), e);
