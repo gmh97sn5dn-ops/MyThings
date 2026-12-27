@@ -21,6 +21,7 @@ A slim getting-things-done app for one person: inbox, diary, planned tasks and p
 | `github.js`, `sync.js` | GitHub sync, appointments, calendar link |
 | `app.js`, `style.css`, `theme.js` | The screen, dark or light |
 | `import.js` | Reading tasks pasted from another app |
+| `receive.js` | Taking tasks from MyDocMan when it opens MyThings |
 | `sw.js` | Offline use and updates |
 | `appointments.js`, `ical.js` | Reading calendar files |
 | `fetcher.js`, `calendar-job.mjs`, `nacl.js` | Reading calendar links through the private repository |

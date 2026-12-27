@@ -1,4 +1,4 @@
-import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { readTasks, isJson } from './import.js'; import { VERSION } from './version.js';
+import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { readTasks, isJson } from './import.js'; import * as handover from './receive.js'; import { VERSION } from './version.js';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg'), narrow = matchMedia('(max-width:700px)');
 function h(tag, a = {}, ...kids) { // text is always inserted as text, never as HTML
   const e = document.createElement(tag);
@@ -15,7 +15,8 @@ const VIEWS = { inbox: 'Inbox', diary: 'Diary', planned: 'Planned', projects: 'P
 const ui = { view: 'inbox', sel: null, open: false, menu: false, picked: new Set(), tag: '', draft: '', newProject: false, ev: null, from: null, far: false, todo: null };
 
 /* ---------- choosing a file, login ---------- */
-const gate = (...kids) => { if (dlg.open) dlg.close(); app.replaceChildren(h('div', { class: 'gate' }, ...kids)) };
+const gate = (...kids) => { if (dlg.open) dlg.close(); app.replaceChildren(h('div', { class: 'gate' }, ...kids)); knock() };
+function knock() { const n = handover.count(), box = $('.gate'); if (!n || !box) return; $('#waiting')?.remove(); box.append(h('p', { id: 'waiting', role: 'status' }, `${n === 1 ? '1 task' : n + ' tasks'} from MyDocMan ${n === 1 ? 'is' : 'are'} waiting. Open your file to add ${n === 1 ? 'it' : 'them'}.`)) }
 const field = (label, a) => h('label', { class: 'f' }, label, h('input', { class: 'field', required: true, ...a }));
 const pass = (label, name, auto) => field(label, { type: 'password', name, autocomplete: auto });
 const userField = (value, a) => field('User name', { type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', value, ...a });
@@ -55,10 +56,12 @@ function listRemote({ conf, files }) {
   gate(h('div', {}, h('h1', {}, 'Files on GitHub'), files.length ? files.map(f => fileRow(f, () => login(f.box, () => listRemote({ conf, files }), { ...conf, sent: f.path !== 'data.json' }), () => askDelete(f, 'from GitHub', 'On a device that has this file, the copy there stays until you delete it there.', async () => { await cloud.removeRemote(conf, f.path); await again() }))) : h('p', {}, 'There are no files in this repository.'), back(start)));
 }
 async function locked(id) {
+  up = false;
   if (dlg.open) dlg.close(); $('#toast').replaceChildren(); cloud.forget(); Object.assign(ui, { view: 'inbox', sel: null, open: false, menu: false, draft: '', tag: '', ev: null, from: null, far: false, todo: null }); ui.picked.clear(); app.replaceChildren();
   const f = (await vault.files()).find(x => x.id === id); f ? login(f.box, start) : start();
 }
-async function started() { cloud.readCalendars(); draw(); await cloud.sync(); if (cloud.stale()) refresh(true) }
+let up = false; // logged in, and what other devices added is known
+async function started() { cloud.readCalendars(); draw(); await cloud.sync(); if (!vault.v) return; up = true; offerTasks(); if (cloud.stale()) refresh(true) }
 async function refresh(quiet) {
   const show = () => { if (!vault.v) return; if (dlg.open && $('#calendars')) $('#calendars').replaceChildren(...calendarSettings()); outside() };
   const run = cloud.refresh(); if (!quiet) toast('Reading your calendars. This takes about a minute.'); show(); const me = vault.v, bad = await run; if (!me || vault.v !== me) return; show();
@@ -218,19 +221,26 @@ function pasteTasks(text = '') {
   dialog('Paste tasks', h('p', {}, 'Best from Things: the JSON export. It holds notes, checklists and more. Paste it here or open the file.'), h('p', {}, 'Copied text works too. In a list, a date in brackets at the end is the deadline; the date in front is only the day of copying and is left out. You see a preview before anything is added.'), form([area], x => { const found = readTasks(x.text); if (!found.length) throw Error('There are no tasks in this text.'); previewTasks(x.text, found) }, 'Show preview'),
     btn('Open a file', () => { const i = h('input', { type: 'file', accept: '.json,.txt,.md,application/json,text/plain', onchange: async () => { const f = i.files[0]; if (f) openTasks(await f.text()) } }); i.click() })); area.focus();
 }
-function previewTasks(text, found) {
+function offerTasks() { // from MyDocMan
+  if (!up || !vault.v || !handover.count()) return; if (dlg.open) return dlg.addEventListener('close', () => setTimeout(offerTasks), { once: true });
+  const list = handover.take(); let found = []; try { found = readTasks(JSON.stringify(list)) } catch { } if (!found.length) return handover.answer(list, []);
+  previewTasks('', found, ids => vault.v ? handover.answer(list, ids) : handover.giveBack(list));
+}
+function previewTasks(text, found, closed) { // closed: gets the ids of the tasks that are in MyThings afterwards
+  let added = [];
   // The id finds tasks that were renamed or are done. Without it, the title counts, but tasks with different dates are different ones.
   const mine = m.tasks(vault.v.data), ids = new Set(mine.map(t => t.things).filter(Boolean)), seen = mine.filter(t => !t.done), dates = t => [t.date, t.deadline].filter(Boolean);
   const title = t => t.title.trim().toLowerCase(), same = (a, b) => title(a) === title(b) && (a.things && b.things ? dates(a).length > 0 && (a.date ?? '') === (b.date ?? '') && (a.deadline ?? '') === (b.deadline ?? '') // two ids: the same task from two apps
     : !dates(a).length || !dates(b).length || dates(a).some(d => dates(b).includes(d)));
-  const rows = found.map(t => { const before = !!t.things && ids.has(t.things), twice = before || seen.some(x => same(x, t)); seen.push(t); if (t.things) ids.add(t.things); return { t, note: before ? 'Imported before' : twice ? 'Already in MyThings' : t.done ? 'Already done' : '', box: h('input', { type: 'checkbox', checked: !twice && !t.done, onchange: () => count() }) } });
+  const rows = found.map(t => { const before = !!t.things && ids.has(t.things), twice = before || seen.some(x => same(x, t)); seen.push(t); if (t.things) ids.add(t.things); return { t, twice, note: before ? 'Imported before' : twice ? 'Already in MyThings' : t.done ? 'Already done' : '', box: h('input', { type: 'checkbox', checked: !twice && !t.done, onchange: () => count() }) } });
   const go = () => $('dialog form [type=submit]'), count = () => { const n = rows.filter(r => r.box.checked).length; go().textContent = n === 1 ? 'Add 1 task' : `Add ${n} tasks`; go().disabled = !n };
   const list = h('div', {}, rows.map(({ t, note, box }) => h('label', { class: 'found' }, box, h('span', {}, h('b', {}, t.title), h('small', {}, [m.dueText(m.due(t, cloud.state.events), now()), m.byText(m.due(t, cloud.state.events), now()), t.project, ...t.tags, note].filter(Boolean).join(' · ')), t.notes && h('small', { class: 'text' }, t.notes)))));
   const dated = found.some(t => t.date || t.deadline), names = h('datalist', { id: 'projects' }, m.projects(vault.v.data).map(p => h('option', { value: p })));
-  dialog('Add these tasks?', form([list, dated && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'dates', checked: true }), 'Keep the dates'), h('label', { class: 'f' }, 'Project for all (optional)', h('input', { class: 'field', name: 'project', list: 'projects', autocomplete: 'off' }), names), h('label', { class: 'f' }, 'Tag for all (optional)', h('input', { class: 'field', name: 'tag', autocapitalize: 'off', autocomplete: 'off' }))], x => {
+  if (closed) dlg.addEventListener('close', () => closed([...rows.filter(r => r.twice).map(r => r.t.things), ...added]), { once: true });
+  dialog(closed ? 'Add these tasks from MyDocMan?' : 'Add these tasks?', form([list, dated && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'dates', checked: true }), 'Keep the dates'), h('label', { class: 'f' }, 'Project for all (optional)', h('input', { class: 'field', name: 'project', list: 'projects', autocomplete: 'off' }), names), h('label', { class: 'f' }, 'Tag for all (optional)', h('input', { class: 'field', name: 'tag', autocapitalize: 'off', autocomplete: 'off' }))], x => {
     const tag = x.tag.trim(), project = x.project.trim(), ids = vault.addAll(rows.filter(r => r.box.checked).map(({ t }) => ({ title: t.title, notes: t.notes, date: x.dates ? t.date : '', deadline: x.dates ? t.deadline : '', project: project || t.project, tags: [...new Set([...t.tags, tag])].filter(Boolean), done: t.done ? t.finished || new Date().toISOString() : '', time: x.dates && t.date ? t.time ?? '' : '', created: t.created, ...(t.things && { things: t.things }) })));
-    dlg.close(); draw(); toast(ids.length === 1 ? '1 task was added.' : ids.length + ' tasks were added.', 'Undo', () => { ids.forEach(id => vault.remove(id)); draw() });
-  }, 'Add'), btn('Change the text', () => pasteTasks(text), 'plain')); count();
+    added = rows.filter(r => r.box.checked).map(r => r.t.things); dlg.close(); draw(); toast(ids.length === 1 ? '1 task was added.' : ids.length + ' tasks were added.', 'Undo', () => { ids.forEach(id => vault.remove(id)); draw() });
+  }, 'Add'), !closed && btn('Change the text', () => pasteTasks(text), 'plain')); count();
 }
 
 /* ---------- settings ---------- */
@@ -296,4 +306,5 @@ if ('serviceWorker' in navigator) {
   let had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { if (r.waiting) offer(r.waiting); r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w) }) }) }).catch(() => { });
 }
+handover.listen(() => { knock(); offerTasks() });
 try { if (await vault.resume()) await started(); else await start() } catch (e) { gate(h('div', {}, h('h1', {}, 'MyThings'), h('p', {}, 'This browser does not allow MyThings to store data. Private windows often block it.'))) }
