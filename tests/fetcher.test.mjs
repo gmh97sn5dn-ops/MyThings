@@ -18,8 +18,8 @@ test('calendars through the repository', async t => {
   const make = () => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Work\r\n${e('past', day(-60) + 'T090000Z')}${e('next', day(2) + 'T090000Z', 'LOCATION:Secret place\r\nATTENDEE:mailto:x@y.z\r\n')}${e('week', day(-70) + 'T100000Z', 'RRULE:FREQ=WEEKLY\r\n')}END:VCALENDAR\r\n`;
   const A = 'https://calendar.google.com/secret.ics', B = 'https://example.com/page', C = 'https://example.com/none'; g.web.set(A, make()); g.web.set(B, '<html>'); busy = 2;
   let r = await f.ask(conf, id, key, [{ id: 'a', url: A }, { id: 'b', url: B }, { id: 'c', url: C }], () => true);
-  assert.deepEqual([r.b, r.c], [{ error: 'not a calendar' }, { error: 'does not answer' }]); assert.ok(!/Private|Secret|ATTENDEE|VALARM|past/.test(r.a.text));
-  const l = appointments(r.a.text, 'a'); assert.equal(l.find(x => x.id === 'a|next').title, 'Title next, a long one that goes on'); assert.ok(l.length > 20);
+  assert.deepEqual([r.b, r.c], [{ error: 'not a calendar' }, { error: 'does not answer' }]); assert.ok(!/ATTENDEE|VALARM|past/.test(r.a.text));
+  const l = appointments(r.a.text, 'a'), n = l.find(x => x.id === 'a|next'); assert.deepEqual([n.place, n.notes], ['Secret place', 'Private note']); assert.equal(l.find(x => x.id === 'a|next').title, 'Title next, a long one that goes on'); assert.ok(l.length > 20);
   g.web.set(A, make()); r = await f.ask(conf, id, key, [{ id: 'a', url: A, mark: r.a.mark }], () => true); assert.deepEqual(r, { a: { same: true } });
   assert.ok(![...g.repo.values(), ...g.logs].some(s => /secret\.ics|google|Title next/.test(s))); assert.deepEqual(new Set(g.logs), new Set(['Done.\n']));
   // another device asks a moment later: the first one stops waiting

@@ -3,7 +3,7 @@
    calendars/MYTHINGS_<file>.json           the answer
    Both are encrypted with a random key. It is kept in your encrypted file and as a secret of the repository, which only the job can read. */
 import { gh, why, put, list, blob } from './github.js'; import { b64, unb64 } from './crypto.js'; import { uid } from './model.js';
-export const VERSION = 1; // raise it when calendar-job.mjs or the workflow below changes
+export const VERSION = 2; // raise it when calendar-job.mjs or the workflow below changes
 const WORKFLOW = '.github/workflows/mythings-calendars.yml', enc = new TextEncoder();
 const nameOf = id => 'MYTHINGS_' + id.toUpperCase().replace(/[^0-9A-Z]/g, '_'); // also the name of the secret
 const requestOf = id => `calendars/${nameOf(id)}.request.json`, answerOf = id => `calendars/${nameOf(id)}.json`;

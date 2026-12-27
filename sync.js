@@ -3,7 +3,7 @@
    files/<id>.json   one file with its tasks and appointments, encrypted. Its name and user name are readable.
    calendars/        requests and answers of the calendar job (fetcher.js), encrypted */
 import { gh, why, put, list, blob } from './github.js'; import * as fetcher from './fetcher.js'; import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
-import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile, uid } from './model.js';
+import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile, uid, withOwn, timeOf, linkTo } from './model.js';
 export const state = { text: '', bad: false, box: null, gone: false, on() { }, events: new Map() };
 const tell = (text, bad = false) => { state.text = text; state.bad = bad; state.on() };
 
@@ -52,17 +52,39 @@ async function run(me) {
     return tell('Synced at ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
   }
 }
-/* Appointments are kept as meta "cal:<id>" = {name, read, events}. Tasks move along with their appointment. */
+/* Appointments are kept as meta "cal:<id>" = {name, read, events, texts}. Places and notes are in "texts", once each, because repeated
+   appointments share them; "text" is the number of an appointment's entry. Tasks move along with their appointment.
+   Your own changes are kept apart, as meta "ev:<appointment>" (see withOwn in model.js), so a refresh never touches them.
+   "last" is the appointment as the calendar last had it, for when it is gone from there. */
 export const calendars = d => Object.entries(d.meta).filter(([k, x]) => k.startsWith('cal:') && x.v).map(([k, x]) => ({ id: k.slice(4), ...x.v })).sort((a, b) => a.name.localeCompare(b.name));
 export function readCalendars() {
-  const me = vault.v, events = new Map(); if (!me) return;
-  for (const k of calendars(me.data)) for (const e of k.events) events.set(e.id, { ...e, cal: k.name });
+  const me = vault.v, events = new Map(); if (!me) return; const all = calendars(me.data), own = id => me.data.meta['ev:' + id]?.v;
+  for (const k of all) for (const { text, ...e } of k.events) { const [place = '', notes = ''] = k.texts?.[text] ?? []; events.set(e.id, withOwn({ ...e, place, notes, cal: k.name }, own(e.id))) }
+  for (const [key, { v: o }] of Object.entries(me.data.meta)) if (key.startsWith('ev:') && o && !events.has(key.slice(3)) && all.some(k => key.startsWith(`ev:${k.id}|`))) events.set(key.slice(3), withOwn({ ...o.last, missing: true }, o));
   state.events = events;
-  for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, at: e.start, allDay: !!e.allDay, title: e.title } }) }
+  for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || (e.end || '') !== (t.ev.end ?? '') || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, ...linkTo(e) } }) }
+}
+/* An appointment, also one that is only known from a task that is tied to it */
+export function eventOf(id) {
+  const e = state.events.get(id); if (e || !vault.v) return e; const t = Object.values(vault.v.data.items).find(t => t.ev?.id === id);
+  return t && { id, title: t.ev.title, start: t.ev.at, end: t.ev.end ?? '', allDay: t.ev.allDay, place: '', notes: '', cal: '', missing: true };
+}
+export function changeEvent(id, patch) { // patch: title, place, notes, or start and end together; null = as in the calendar
+  const e = eventOf(id); if (!e) return; const { missing, ...source } = e.source ?? e, o = { ...vault.meta('ev:' + id), ...patch, last: source };
+  if (patch.start) o.was = timeOf(source); if (!o.start || (o.was === timeOf(source) && timeOf(o) === timeOf(source))) for (const k of ['start', 'end', 'was']) delete o[k];
+  if (!o.title || o.title === source.title) delete o.title; if (o.place == null || o.place === source.place) delete o.place; if (!o.notes) delete o.notes;
+  vault.setMeta('ev:' + id, Object.keys(o).length > 1 ? o : null); readCalendars(); vault.busy(); vault.on.change();
 }
 export function keepCalendar(id, name, text, mark) { // a calendar file as text
-  let events; try { events = appointments(text, id) } catch { throw Error(name + ': this calendar could not be read.') }
-  vault.setMeta('cal:' + id, { name, read: new Date().toISOString(), events, mark }); readCalendars(); vault.on.outside(); vault.on.change();
+  let events; const texts = [], known = new Map();
+  try {
+    events = appointments(text, id).map(({ place, notes, ...e }) => {
+      if (!place && !notes) return e; const key = JSON.stringify([place, notes]); if (!known.has(key)) known.set(key, texts.push([place, notes]) - 1); return { ...e, text: known.get(key) };
+    });
+  } catch { throw Error(name + ': this calendar could not be read.') }
+  vault.setMeta('cal:' + id, { name, read: new Date().toISOString(), events, texts, mark });
+  for (const [k, { v: o }] of Object.entries(vault.v.data.meta)) if (k.startsWith(`ev:${id}|`) && o) { const e = events.find(e => e.id === k.slice(3)); if (e) { const { text: n, ...rest } = e, [place = '', notes = ''] = texts[n] ?? [], last = { ...rest, place, notes, cal: name }; if (JSON.stringify(last) !== JSON.stringify(o.last)) vault.setMeta(k, { ...o, last }) } }
+  readCalendars(); vault.on.outside(); vault.on.change();
 }
 /* Your calendar addresses are part of the encrypted data: "sources" = [{id,name,url}]. Google and Apple do not let web pages
    read calendar links, so a job in your private repository fetches them (fetcher.js). "job" = {repo,key,version} is its setup,

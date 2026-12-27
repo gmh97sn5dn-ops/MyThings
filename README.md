@@ -20,6 +20,7 @@ A slim getting-things-done app for one person: inbox, diary, planned tasks and p
 | `vault.js`, `store.js` | Saving and locking on the device |
 | `github.js`, `sync.js` | GitHub sync, appointments, calendar link |
 | `app.js`, `style.css` | The screen |
+| `import.js` | Reading tasks pasted from another app |
 | `sw.js` | Offline use and updates |
 | `appointments.js`, `ical.js` | Reading calendar files |
 | `fetcher.js`, `calendar-job.mjs`, `nacl.js` | Reading calendar links through the private repository |
@@ -31,8 +32,10 @@ A slim getting-things-done app for one person: inbox, diary, planned tasks and p
 Google and Apple do not let web pages read calendar links, so your private repository does it. The app installs a small job there (`calendar-job.mjs`, as a GitHub Actions workflow) and a random key as a repository secret. When you refresh, and once an hour while the app is open, this happens:
 
 1. The app saves the calendar addresses in `calendars/`, encrypted with that key. This starts the job.
-2. The job decrypts them, reads the calendars, keeps only times and titles, and saves the answer encrypted. It prints nothing about them.
+2. The job decrypts them, reads the calendars, keeps only titles, times, places and notes, and saves the answer encrypted. It prints nothing about them.
 3. The app decrypts the answer and shows the appointments.
+
+Changes that you make to an appointment, your notes and its to-dos stay in your MyThings file. They survive a refresh, and the calendar itself is never changed.
 
 While the job runs, GitHub's machine handles the addresses and appointments unencrypted. The access key needs these repository permissions: Contents, Secrets and Workflows (read and write). Each run counts against the free Actions minutes of the account.
 

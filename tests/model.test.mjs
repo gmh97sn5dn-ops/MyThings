@@ -1,7 +1,7 @@
 // node --test tests/*.test.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as m from '../model.js'; import * as c from '../crypto.js';
-import { appointments, calendarName } from '../appointments.js';
+import { appointments, calendarName, plain } from '../appointments.js';
 const T = (o, updated = '2027-01-01T00:00:00.000Z') => ({ ...m.newTask('x'), updated, ...o });
 const now = new Date('2027-01-04T09:00');
 test('due, linked and status', () => {
@@ -14,6 +14,21 @@ test('due, linked and status', () => {
   const late = T({ date: '2027-01-03' }); assert.equal(m.status(late, m.due(late, ev), now), 'late');
   assert.equal(m.status(T({ date: '2027-01-03', done: 'x' }), m.due(late, ev), now), '');
 });
+test('before, after and fixed dates', () => {
+  const e = { id: 'a', title: 'Trip', start: new Date('2027-03-31T10:00').toISOString(), end: new Date('2027-03-31T12:00').toISOString(), allDay: false }, h = { id: 'h', title: 'Fair', start: '2027-05-10', end: '2027-05-13', allDay: true }, ev = new Map([['a', e], ['h', h]]);
+  const at = (x, n, unit, o) => { const d = m.due(T({ ev: { ...m.linkTo(x), ...m.timing(n, unit) }, ...o }), ev); return d && m.dueText(d, now) };
+  assert.equal(at(e, -2, 'hour'), 'Wed 31 Mar 08:00'); assert.equal(at(e, -1, 'month'), 'Sun 28 Feb 10:00'); assert.equal(at(e, 1, 'month'), 'Fri 30 Apr 12:00'); assert.equal(at(e, 30, 'minute'), 'Wed 31 Mar 12:30');
+  assert.equal(at(e, -1, 'week'), 'Wed 24 Mar 10:00'); // the same time of day, although the clocks change in between
+  assert.equal(at(h, -2, 'month'), 'Wed 10 Mar'); assert.equal(at(h, 1, 'day'), 'Thu 13 May'); assert.equal(at(h, 0, 'hour'), 'Mon 10 May'); assert.equal(at(h, 2, 'hour'), 'Thu 13 May 02:00');
+  assert.equal(at(e, 0, 'date', { date: '2027-02-01' }), 'Mon 1 Feb'); assert.equal(at(e, 0, 'date'), null);
+  assert.deepEqual([24, 336, 12, 0].map(off => m.offset({ off })), [{ n: -1, unit: 'day' }, { n: -2, unit: 'week' }, { n: -12, unit: 'hour' }, { n: 0, unit: 'hour' }]); assert.equal(m.timing(-2, 'day').off, 48);
+});
+test('own changes to an appointment', () => {
+  const e = { id: 'a', title: 'Call', start: '2027-01-05T10:00:00.000Z', end: '2027-01-05T11:00:00.000Z', place: 'Room 1' }, o = { title: 'My call', place: '', notes: 'n', start: '2027-01-05T12:00:00.000Z', end: '2027-01-05T13:00:00.000Z', was: m.timeOf(e) };
+  const r = m.withOwn(e, o); assert.deepEqual([r.title, r.place, r.mine, r.start], ['My call', '', 'n', o.start]);
+  const moved = m.withOwn({ ...e, start: '2027-01-06T10:00:00.000Z' }, o); assert.equal(moved.start, '2027-01-06T10:00:00.000Z'); assert.equal(moved.outdated.start, o.start); assert.equal(m.withOwn(e), e);
+});
+test('notes written as HTML', () => { assert.equal(plain('<p>Bring&nbsp;ID &amp; form</p><ul><li>one</li></ul><a href="https://x.y/a">Map</a> <a href="https://z.y">https://z.y</a>'), 'Bring ID & form\n\n- one\nMap (https://x.y/a) https://z.y'); assert.equal(plain('a < b & c'), 'a < b & c') });
 test('merge: later wins, both changed keeps the other version, deletes travel', () => {
   const a = m.blank(), b = m.blank(), at = s => `2027-01-01T00:00:0${s}.000Z`;
   a.items.t = T({ title: 'mine' }, at(2)); b.items.t = T({ title: 'theirs' }, at(3)); const base = { t: at(1) };

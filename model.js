@@ -8,15 +8,39 @@ export const newTask = title => ({ title, notes: '', project: '', tags: [], date
 export const stamp = old => new Date(Math.max(Date.now(), old ? Date.parse(old) + 1 : 0)).toISOString();
 
 export const eventStart = e => e.allDay ? new Date(e.start + 'T00:00') : new Date(e.start);
-/* When is a task due? ev = {id,title,at,allDay,off}: linked to an appointment, "off" hours before it.
-   at is the last known start, used when the appointment is no longer in the calendar. */
+export const eventEnd = e => !e.end ? null : e.allDay ? new Date(e.end + 'T00:00') : new Date(e.end); // all-day: the midnight after the last day
+/* Tasks tied to an appointment: ev = {id,title,at,end,allDay,n,unit,off}. The title and times are the last known ones, used when the
+   appointment is no longer in the calendar. Due n units before (below 0) or after (above 0) it; unit "date" means the task's own date.
+   Before 0.5 there was only "off", the hours before. It is still written, so that a device with an older version can read the task. */
+const HOURS = { minute: 1 / 60, hour: 1, day: 24, week: 168, month: 730, date: 0 };
+export const UNITS = ['minute', 'hour', 'day', 'week', 'month'];
+export const timing = (n, unit) => ({ n, unit, off: n ? -n * HOURS[unit] : 0 });
+export const offset = ev => ev.unit ? { n: ev.n, unit: ev.unit } : ev.off && ev.off % 168 === 0 ? { n: -ev.off / 168, unit: 'week' } : ev.off && ev.off % 24 === 0 ? { n: -ev.off / 24, unit: 'day' } : { n: -ev.off || 0, unit: 'hour' };
+export const linkTo = e => ({ id: e.id, title: e.title, at: e.start, end: e.end || '', allDay: !!e.allDay });
+function shift(d, n, unit) { // days, weeks and months keep the time of day; the 31st becomes the last day of a shorter month
+  if (unit === 'minute' || unit === 'hour') return new Date(+d + n * HOURS[unit] * HOUR);
+  const r = new Date(d); if (unit !== 'month') { r.setDate(r.getDate() + n * (unit === 'week' ? 7 : 1)); return r }
+  r.setDate(1); r.setMonth(r.getMonth() + n); r.setDate(Math.min(d.getDate(), new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate())); return r;
+}
+/* When is a task due? */
 export function due(t, events) {
-  if (t.ev) {
-    const e = events.get(t.ev.id), at = e ? eventStart(e) : eventStart({ start: t.ev.at, allDay: t.ev.allDay });
-    return { at: new Date(at - t.ev.off * HOUR), missing: !e };
+  if (t.ev && t.ev.unit !== 'date') {
+    const e = events.get(t.ev.id) ?? { start: t.ev.at, end: t.ev.end, allDay: t.ev.allDay, missing: true }, { n, unit } = offset(t.ev), missing = !!e.missing;
+    const start = eventStart(e), end = eventEnd(e) ?? start, whole = e.allDay && !(n && (unit === 'minute' || unit === 'hour'));
+    if (!whole) return { at: shift(n > 0 ? end : start, n, unit), missing };
+    const at = shift(n > 0 && end > start ? shift(end, -1, 'day') : start, n, unit); at.setHours(23, 59, 59); return { at, allDay: true, missing };
   }
   if (!t.date) return null;
   return t.time ? { at: new Date(t.date + 'T' + t.time) } : { at: new Date(t.date + 'T23:59:59'), allDay: true };
+}
+/* Your own changes to an appointment, laid over the one from the calendar: o = {title,place,notes,start,end,was}.
+   A changed time counts only as long as the calendar keeps the time that you changed ("was"). */
+export const timeOf = e => e.start + '|' + (e.end || '');
+export function withOwn(e, o) {
+  if (!o) return e; const r = { ...e, source: e, mine: o.notes ?? '' };
+  if (o.title) r.title = o.title; if (o.place !== undefined) r.place = o.place;
+  if (o.start) { if (o.was === timeOf(e)) { r.start = o.start; r.end = o.end } else r.outdated = { start: o.start, end: o.end, allDay: e.allDay } }
+  return r;
 }
 export function status(t, d, now) {
   if (t.done) return '';
@@ -39,7 +63,7 @@ export const projects = data => names(Object.values(data.items).filter(t => !t.d
 export const tags = data => names(Object.values(data.items).filter(t => !t.done).flatMap(t => t.tags));
 
 /* The list for one view: [{name, rows:[{task,due,status}|{event}]}] */
-export function groups(view, data, events, now, tag = '') {
+export function groups(view, data, events, now, tag = '', far = false) { // far: appointments more than 60 days ahead, too
   const all = tasks(data).filter(t => !tag || t.tags.includes(tag)), live = all.filter(t => !t.done);
   const row = t => { const d = due(t, events); return { task: t, due: d, status: status(t, d, now) } };
   const newest = (a, b) => a.task.created < b.task.created ? 1 : -1;
@@ -51,8 +75,8 @@ export function groups(view, data, events, now, tag = '') {
   if (view === 'diary') for (const e of events.values()) {
     const at = eventStart(e), k = daysFrom(at, now);
     // an appointment is shown until it is over; one that lasts several days is shown today until then
-    const end = e.end ? (e.allDay ? new Date(e.end + 'T00:00') : new Date(e.end)) : at;
-    if (k > 60 || (k < 0 && end <= now)) continue;
+    const end = eventEnd(e) ?? at;
+    if ((k > 60 && !far) || (k < 0 && end <= now)) continue;
     rows.push({ at: k < 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate()) : at, event: e });
   }
   const out = [];

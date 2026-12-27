@@ -59,6 +59,9 @@ export async function relock(newLock, me = v) { await me.saving; const { id, nam
 
 const changed = () => { busy(); save(); on.change() };
 export function add(title) { const id = uid(); v.data.items[id] = { ...newTask(title), updated: stamp() }; changed(); return id }
+export function addAll(list) { // keeps their order, although the inbox shows the newest first
+  const now = Date.now(), ids = list.map((x, i) => { const id = uid(); v.data.items[id] = { ...newTask(x.title), ...x, created: new Date(now - i).toISOString(), updated: stamp() }; return id }); changed(); return ids;
+}
 export function edit(id, patch) { const t = v.data.items[id]; if (!t) return; v.data.items[id] = { ...t, ...patch, updated: stamp(t.updated) }; changed() }
 export function remove(id) { const t = v.data.items[id]; if (!t) return; delete v.data.items[id]; v.data.gone[id] = stamp(t.updated); changed(); return () => { if (v) { v.data.items[id] = { ...t, updated: stamp(v.data.gone[id]) }; delete v.data.gone[id]; changed() } } }
 export const meta = k => v?.data.meta[k]?.v;

@@ -13,8 +13,8 @@ const key = await crypto.subtle.importKey('raw', Buffer.from(KEY, 'base64'), 'AE
 const gcm = (iv, kind) => ({ name: 'AES-GCM', iv, additionalData: enc.encode(kind + ' ' + NAME) });
 
 const DAY = 864e5, day = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10).replace(/-/g, '');
-/* Keeps only what MyThings shows: times and titles, without past appointments, notes, places and guests */
-const WANTED = /^(UID|SUMMARY|STATUS|DTSTART|DTEND|DURATION|RRULE|RDATE|EXDATE|RECURRENCE-ID)[;:]/i;
+/* Keeps only what MyThings shows: titles, times, places and notes, without past appointments, guests and alarms */
+const WANTED = /^(UID|SUMMARY|LOCATION|DESCRIPTION|STATUS|DTSTART|DTEND|DURATION|RRULE|RDATE|EXDATE|RECURRENCE-ID)[;:]/i;
 function slim(text) {
   const out = ['BEGIN:VCALENDAR', 'VERSION:2.0'], oldest = day(-10), inside = []; let part;
   for (const line of text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)) {
