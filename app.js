@@ -1,4 +1,4 @@
-import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { readTasks } from './import.js'; import { VERSION } from './version.js';
+import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { readTasks, isJson } from './import.js'; import { VERSION } from './version.js';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg'), narrow = matchMedia('(max-width:700px)');
 function h(tag, a = {}, ...kids) { // text is always inserted as text, never as HTML
   const e = document.createElement(tag);
@@ -86,7 +86,7 @@ function nav() {
 /* One field for new tasks: typing adds one, pasting several (or one copied from another app) shows a preview */
 const addForm = () => {
   const i = h('input', { 'aria-label': 'New task', placeholder: 'New task, or paste a list', value: ui.draft, enterkeyhint: 'done', autocomplete: 'off', oninput: () => { ui.draft = i.value; vault.busy() }, onpaste: e => {
-    const t = (e.clipboardData?.getData('text/plain') ?? '').trim(); if (!t.includes('\n') && !/^[-*•]\s*\[.?\]/.test(t)) return; e.preventDefault(); const found = readTasks(t); found.length ? previewTasks(t, found) : pasteTasks(t);
+    const t = (e.clipboardData?.getData('text/plain') ?? '').trim(); if (!t.includes('\n') && !/^[-*•]\s*\[.?\]/.test(t) && !isJson(t)) return; e.preventDefault(); openTasks(t);
   } });
   return h('form', { class: 'add', onsubmit: e => {
     e.preventDefault(); const t = i.value.trim(); if (!t) return; ui.draft = i.value = ''; const id = vault.add(t);
@@ -211,18 +211,20 @@ function addLink(id) {
 }
 
 /* ---------- tasks from another app ---------- */
+function openTasks(text) { let found = []; try { found = readTasks(text) } catch (e) { toast(e.message) } found.length ? previewTasks(text, found) : pasteTasks(text) }
 function pasteTasks(text = '') {
   const area = h('textarea', { class: 'field', rows: 8, name: 'text', 'aria-label': 'Copied tasks', placeholder: '- [ ] 27.12.2026 Water the plants\n- [ ] 27.12.2026 Call the plumber (15.01.2027)', value: text });
-  dialog('Paste tasks', h('p', {}, 'Copy tasks in Things and paste them here: a list, or a single task with its notes, When and Deadline. In a list, a date in brackets at the end is the due date; the date in front is only the day of copying and is left out. You see a preview before anything is added.'), form([area], x => { const found = readTasks(x.text); if (!found.length) throw Error('There are no tasks in this text.'); previewTasks(x.text, found) }, 'Show preview')); area.focus();
+  dialog('Paste tasks', h('p', {}, 'Best from Things: the JSON export. It holds notes, checklists and more. Paste it here or open the file.'), h('p', {}, 'Copied text works too. In a list, a date in brackets at the end is the due date; the date in front is only the day of copying and is left out. You see a preview before anything is added.'), form([area], x => { const found = readTasks(x.text); if (!found.length) throw Error('There are no tasks in this text.'); previewTasks(x.text, found) }, 'Show preview'),
+    btn('Open a file', () => { const i = h('input', { type: 'file', accept: '.json,.txt,.md,application/json,text/plain', onchange: async () => { const f = i.files[0]; if (f) openTasks(await f.text()) } }); i.click() })); area.focus();
 }
 function previewTasks(text, found) {
-  const key = s => s.trim().toLowerCase(), have = new Set(m.tasks(vault.v.data).filter(t => !t.done).map(t => key(t.title))), seen = new Set();
-  const rows = found.map(t => { const twice = have.has(key(t.title)) || seen.has(key(t.title)); seen.add(key(t.title)); return { t, note: twice ? 'Already in MyThings' : t.done ? 'Already done' : '', box: h('input', { type: 'checkbox', checked: !twice && !t.done, onchange: () => count() }) } });
+  const key = s => s.trim().toLowerCase(), have = new Set(m.tasks(vault.v.data).filter(t => !t.done).map(t => key(t.title))), seen = new Set(), ids = new Set(m.tasks(vault.v.data).map(t => t.things).filter(Boolean)); // the ids also find tasks that were renamed or are done
+  const rows = found.map(t => { const before = !!t.things && ids.has(t.things), twice = before || have.has(key(t.title)) || seen.has(key(t.title)); seen.add(key(t.title)); return { t, note: before ? 'Imported before' : twice ? 'Already in MyThings' : t.done ? 'Already done' : '', box: h('input', { type: 'checkbox', checked: !twice && !t.done, onchange: () => count() }) } });
   const go = () => $('dialog form [type=submit]'), count = () => { const n = rows.filter(r => r.box.checked).length; go().textContent = n === 1 ? 'Add 1 task' : `Add ${n} tasks`; go().disabled = !n };
-  const list = h('div', {}, rows.map(({ t, note, box }) => h('label', { class: 'found' }, box, h('span', {}, h('b', {}, t.title), h('small', {}, [t.date && 'Due ' + m.dayName(new Date(t.date + 'T00:00'), now()), t.project, ...t.tags, note].filter(Boolean).join(' · ')), t.notes && h('small', { class: 'text' }, t.notes)))));
+  const list = h('div', {}, rows.map(({ t, note, box }) => h('label', { class: 'found' }, box, h('span', {}, h('b', {}, t.title), h('small', {}, [t.date && 'Due ' + m.dayName(new Date(t.date + 'T00:00'), now()) + (t.time ? ' ' + t.time : ''), t.project, ...t.tags, note].filter(Boolean).join(' · ')), t.notes && h('small', { class: 'text' }, t.notes)))));
   const dated = found.some(t => t.date), names = h('datalist', { id: 'projects' }, m.projects(vault.v.data).map(p => h('option', { value: p })));
   dialog('Add these tasks?', form([list, dated && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'dates', checked: true }), 'Keep the due dates'), h('label', { class: 'f' }, 'Project for all (optional)', h('input', { class: 'field', name: 'project', list: 'projects', autocomplete: 'off' }), names), h('label', { class: 'f' }, 'Tag for all (optional)', h('input', { class: 'field', name: 'tag', autocapitalize: 'off', autocomplete: 'off' }))], x => {
-    const tag = x.tag.trim(), project = x.project.trim(), ids = vault.addAll(rows.filter(r => r.box.checked).map(({ t }) => ({ title: t.title, notes: t.notes, date: x.dates ? t.date : '', project: project || t.project, tags: [...new Set([...t.tags, tag])].filter(Boolean), done: t.done ? new Date().toISOString() : '' })));
+    const tag = x.tag.trim(), project = x.project.trim(), ids = vault.addAll(rows.filter(r => r.box.checked).map(({ t }) => ({ title: t.title, notes: t.notes, date: x.dates ? t.date : '', project: project || t.project, tags: [...new Set([...t.tags, tag])].filter(Boolean), done: t.done ? t.finished || new Date().toISOString() : '', time: x.dates && t.date ? t.time ?? '' : '', created: t.created, ...(t.things && { things: t.things }) })));
     dlg.close(); draw(); toast(ids.length === 1 ? '1 task was added.' : ids.length + ' tasks were added.', 'Undo', () => { ids.forEach(id => vault.remove(id)); draw() });
   }, 'Add'), btn('Change the text', () => pasteTasks(text), 'plain')); count();
 }

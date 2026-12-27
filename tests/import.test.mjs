@@ -18,3 +18,15 @@ test('one task with its details', () => {
   assert.deepEqual(read('T\nWhen: Today\nDeadline: when Kim calls'), [['T', '2026-12-27', '', '', '', false], ['Deadline: when Kim calls', '', '', '', '', false]]);
   assert.deepEqual(read('- [ ] 27.12.2026 A\n  Deadline: 1 Feb 2027\n- [ ] B'), [['A', '2027-02-01', '', '', '', false], ['B', '', '', '', '', false]]);
 });
+test('the JSON export from Things', () => {
+  const now = new Date('2026-12-27T20:00'), todo = (id, attributes) => ({ attributes, id, type: 'to-do' }), exp = (name, list) => `// ${list.length} items from "${name}" list in Things (snapshot from 2026-12-27T20:00:00Z)\n` + JSON.stringify(list, null, 2);
+  const [a, b, c] = readTasks(exp('Inbox', [todo('A1', { 'creation-date': '2026-12-18T08:59:42Z', notes: 'Page 12 "quoted" {x}\n[y]', title: 'Water the plants' }),
+    todo('B2', { title: 'Clean up (5.1.2027)', tags: ['High', 'home'], when: '2027-01-08@9:30', list: 'House', 'checklist-items': [{ type: 'checklist-item', attributes: { title: 'Kitchen' } }, { type: 'checklist-item', attributes: { title: 'Bath', completed: true } }] }),
+    todo('C3', { title: 'Old', completed: true, 'completion-date': '2026-12-01T10:00:00Z', deadline: '2026-12-04', when: 'today' })]), now);
+  assert.deepEqual([a.title, a.notes, a.created, a.things, a.project, a.date], ['Water the plants', 'Page 12 "quoted" {x}\n[y]', '2026-12-18T08:59:42.000Z', 'A1', '', '']);
+  assert.deepEqual([b.title, b.date, b.time, b.project, b.tags, b.notes], ['Clean up (5.1.2027)', '2027-01-08', '09:30', 'House', ['High', 'home'], '- [ ] Kitchen\n- [x] Bath']);
+  assert.deepEqual([c.done, c.finished, c.date, c.notes], [true, '2026-12-01T10:00:00.000Z', '2026-12-04', 'Planned for: 27.12.2026']);
+  const p = readTasks(exp('Garden', [{ type: 'project', id: 'P', attributes: { title: 'Garden', notes: 'Goal', items: [todo('1', { title: 'Seeds' }), { type: 'heading', attributes: { title: 'Spring' } }, todo('2', { title: 'Dig', when: 'next full moon' })] } }, todo('3', { title: 'Loose' })]), now);
+  assert.deepEqual(p.map(t => [t.title, t.project, t.notes]), [['Garden', 'Garden', 'Goal'], ['Seeds', 'Garden', ''], ['Dig', 'Garden', 'Heading: Spring\n\nWhen: next full moon'], ['Loose', 'Garden', '']]);
+  assert.equal(readTasks('[{"type":"to-do","id":"1","attributes":{"title":"A","notes":"one\ntwo \\"q\\""}}]')[0].notes, 'one\ntwo "q"'); assert.throws(() => readTasks('[{"type":"to-do","attributes":{"tit'), /cut off/); assert.deepEqual(readTasks('[ ] plain').map(t => t.title), ['plain']);
+});
