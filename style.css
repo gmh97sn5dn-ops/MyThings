@@ -64,7 +64,7 @@ textarea.title{height:auto;line-height:1.25;resize:none;padding-bottom:6px;width
 dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px - var(--top));padding:20px;border:3px solid #000;color:#000;background:#fff;overflow-y:auto}dialog::backdrop{background:rgba(0,0,0,.55)}
 dialog h1{font-size:24px;margin-bottom:12px}dialog h2{font-size:17px;margin:22px 0 6px;padding-top:12px;border-top:2px solid #000}dialog p,dialog ol{margin:0 0 10px;font-size:15px}dialog ol{padding-left:22px}dialog li{margin-bottom:6px}
 dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-#toast{position:fixed;left:50%;bottom:calc(20px + var(--low));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#000;color:#fff;border:2px solid #fff;padding:6px 16px;min-height:48px;max-width:calc(100vw - 24px);z-index:9}#toast:empty{display:none}#toast button{min-height:44px;border:0;background:none;color:#fff;font-weight:700;text-decoration:underline}
+#toast{position:fixed;inset:auto;margin:0;left:50%;bottom:calc(20px + var(--low));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#000;color:#fff;border:2px solid #fff;padding:6px 16px;min-height:48px;max-width:calc(100vw - 24px);z-index:9}#toast:empty{display:none}#toast button{min-height:44px;border:0;background:none;color:#fff;font-weight:700;text-decoration:underline}
 .sync{font-size:11px;font-weight:400}
 
 @media(max-width:700px){
@@ -83,3 +83,6 @@ dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:
 a.btn{display:inline-flex;align-items:center;color:#000;text-decoration:none}a.btn.plain{text-decoration:underline}
 .cal{display:flex;align-items:center;gap:8px;font-size:15px}.cal span{flex:1;overflow-wrap:anywhere}
 .refresh{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0 10px;border-bottom:1px solid var(--line);font-size:14px}summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer;text-decoration:underline}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.file{display:flex;align-items:stretch;gap:4px}.file .btn{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:60px;text-align:left;white-space:normal;color:#000}.file .btn b{font-size:18px}.file .btn span{font-size:14px;font-weight:400}
+.gate .btn:not(.plain):not(.dark){color:#000}.gate form+.btn{margin-top:14px}.gate{flex-direction:column}

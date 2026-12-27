@@ -5,4 +5,4 @@ const run = async (mode, f) => { const tx = (await ready()).transaction('kv', mo
 export const get = k => run('readonly', s => s.get(k));
 export const put = (k, v) => run('readwrite', s => s.put(v, k));
 export const del = k => run('readwrite', s => s.delete(k));
-export const wipe = () => run('readwrite', s => s.clear());
+export const keys = () => run('readonly', s => s.getAllKeys());

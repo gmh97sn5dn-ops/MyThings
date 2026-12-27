@@ -1,45 +1,65 @@
-import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check, lockFor, open } from './crypto.js'; import { VERSION } from './version.js';
+import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { VERSION } from './version.js';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg'), narrow = matchMedia('(max-width:700px)');
 function h(tag, a = {}, ...kids) { // text is always inserted as text, never as HTML
   const e = document.createElement(tag);
   for (const [k, x] of Object.entries(a)) if (x == null || x === false) continue; else if (k.startsWith('on')) e.addEventListener(k.slice(2), x); else if (k === 'value' || k === 'checked') e[k] = x; else e.setAttribute(k, x === true ? '' : x);
   e.append(...kids.flat(9).filter(x => x != null && x !== false)); if (tag === 'select' && a.value != null) e.value = a.value; return e;
 }
-const ICON = { inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l1.500 3h5L16 13h5', diary: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', planned: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 3', projects: 'M3 6h7l2 3h9v10H3z', done: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12l3 3 5-6', back: 'M15 5l-7 7 7 7', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8', lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4h4V5zM7 15v4h4v-4z', menu: 'M4 7h16M4 12h16M4 17h16', clip: 'M19 11l-7.500 7.500a4 4 0 0 1-6-6L13 5a3 3 0 0 1 4 4l-7 7', link: 'M4 5h16v15H4zM4 10h16M9 15h6' };
+const ICON = { inbox: 'M3 13l3-9h12l3 9v7H3zM3 13h5l1.500 3h5L16 13h5', diary: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4', planned: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 3', projects: 'M3 6h7l2 3h9v10H3z', done: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12l3 3 5-6', back: 'M15 5l-7 7 7 7', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5', undo: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H8', lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3', settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4h4V5zM7 15v4h4v-4z', menu: 'M4 7h16M4 12h16M4 17h16', clip: 'M19 11l-7.500 7.500a4 4 0 0 1-6-6L13 5a3 3 0 0 1 4 4l-7 7', link: 'M4 5h16v15H4zM4 10h16M9 15h6' };
 function icon(name, size = 26) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[name]); s.append(p); return s }
 const btn = (text, onclick, cls = '', type = 'button') => h('button', { type, class: 'btn ' + cls, onclick }, text);
-let toastTimer; function toast(text, action, run) { clearTimeout(toastTimer); $('#toast').replaceChildren(text, ...(action ? [h('button', { type: 'button', onclick: () => { $('#toast').replaceChildren(); run() } }, action)] : [])); toastTimer = setTimeout(() => $('#toast').replaceChildren(), action ? 8000 : 4000) }
+let toastTimer; function toast(text, action, run) { clearTimeout(toastTimer); const box = $('#toast'); try { box.hidePopover(); box.showPopover() } catch { } // above an open dialog
+  $('#toast').replaceChildren(text, ...(action ? [h('button', { type: 'button', onclick: () => { $('#toast').replaceChildren(); run() } }, action)] : [])); toastTimer = setTimeout(() => $('#toast').replaceChildren(), action ? 8000 : 4000) }
 const OWNER = /^([\w-]+)\.github\.io$/.exec(location.hostname)?.[1];
 const VIEWS = { inbox: 'Inbox', diary: 'Diary', planned: 'Planned', projects: 'Projects', done: 'Done' };
 const ui = { view: 'inbox', sel: null, open: false, menu: false, picked: new Set(), tag: '', draft: '', newProject: false };
 
-/* ---------- start, unlock ---------- */
-const gate = (...kids) => app.replaceChildren(h('div', { class: 'gate' }, ...kids));
-const pass = (label, name, auto) => h('label', { class: 'f' }, label, h('input', { class: 'field', type: 'password', name, autocomplete: auto, required: true }));
-const user = () => h('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'MyThings', hidden: true });
-const keepBox = () => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'keep', checked: true }), 'Reopen without the passphrase for 1 hour');
-function form(kids, submit, text) { // runs submit once at a time and shows what went wrong
-  const err = h('div', { class: 'err', role: 'alert', hidden: true }), go = btn(text, null, app.contains(dlg) ? '' : 'dark', 'submit');
+/* ---------- choosing a file, login ---------- */
+const gate = (...kids) => { if (dlg.open) dlg.close(); app.replaceChildren(h('div', { class: 'gate' }, ...kids)) };
+const field = (label, a) => h('label', { class: 'f' }, label, h('input', { class: 'field', required: true, ...a }));
+const pass = (label, name, auto) => field(label, { type: 'password', name, autocomplete: auto });
+const userField = (value, a) => field('User name', { type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', value, ...a });
+const show = () => h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: e => { for (const i of e.target.form.querySelectorAll('[autocomplete$=password]')) i.type = e.target.checked ? 'text' : 'password' } }), 'Show password');
+const keepBox = () => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'keep', checked: true }), 'Stay logged in for 1 hour');
+function form(kids, submit, text, cls = '') { // runs submit once at a time and shows what went wrong
+  const err = h('div', { class: 'err', role: 'alert', hidden: true }), go = btn(text, null, cls || 'dark', 'submit');
   const f = h('form', { onsubmit: async e => { e.preventDefault(); if (go.disabled) return; go.disabled = true; err.hidden = true; try { await submit(Object.fromEntries(new FormData(f)), f) } catch (x) { err.textContent = x.message; err.hidden = false } finally { go.disabled = false } } }, kids, err, go);
   return f;
 }
-const twoPass = x => { if ([...x.p1].length < 10) throw Error('Please use at least 10 characters.'); if (x.p1 !== x.p2) throw Error('The two passphrases are not the same.') };
-function welcome() {
-  gate(h('div', {}, h('h1', {}, 'MyThings'), h('p', {}, 'Your tasks are encrypted with a passphrase before they are saved. Nobody can recover them without it.'),
-    btn('Start new', () => gate(form([h('h1', {}, 'Choose a passphrase'), h('p', {}, 'At least 10 characters. Keep it in your password manager: it cannot be reset.'), user(), pass('Passphrase', 'p1', 'new-password'), pass('Again', 'p2', 'new-password'), keepBox()], async x => { twoPass(x); await vault.create(x.p1, !!x.keep); navigator.storage?.persist?.(); started() }, 'Create'), back())),
-    btn('I already use it on another device', () => gate(form([h('h1', {}, 'Connect this device'), ...repoFields(), user(), pass('Your MyThings passphrase', 'p1', 'current-password'), keepBox()], async x => {
-      const { conf, box } = await cloud.look(x.repo, x.token); if (!box) throw Error('There are no tasks in this repository yet. Connect your first device in its settings.');
-      const data = await open(box, await lockFor(x.p1, box)); await vault.create(x.p1, !!x.keep, data); await cloud.adopt(box, x.p1); conf.base = m.baseOf(data); await vault.setConf(conf); navigator.storage?.persist?.(); started();
-    }, 'Connect'), back())),
-    btn('Open a backup file', () => { const i = h('input', { type: 'file', accept: '.json,application/json', onchange: async () => { let box; try { box = check(JSON.parse(await i.files[0].text())) } catch (e) { return toast(e instanceof SyntaxError ? 'This is not a MyThings file.' : e.message) } gate(form([h('h1', {}, 'Open backup'), user(), pass('Passphrase of the backup', 'p1', 'current-password'), keepBox()], async x => { const data = await open(box, await lockFor(x.p1, box)); await vault.create(x.p1, !!x.keep, data); started() }, 'Open'), back()) } }); i.click() }, 'plain')));
+const twoPass = x => { if ([...x.p1].length < 10) throw Error('Please use at least 10 characters.'); if (x.p1 !== x.p2) throw Error('The two passwords are not the same.') };
+const back = to => btn('Back', to, 'plain');
+const repoFields = () => [field('Private repository', { name: 'repo', placeholder: 'name/MyThings-data', value: OWNER ? OWNER + '/MyThings-data' : '', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }), field('Access key', { name: 'token', type: 'password', autocomplete: 'off', placeholder: 'github_pat_…' })];
+const fileRow = (f, open, del) => h('div', { class: 'file' }, h('button', { type: 'button', class: 'btn', onclick: open }, h('b', {}, f.name), f.user && h('span', {}, f.user)), h('button', { type: 'button', class: 'ic', 'aria-label': 'Delete ' + f.name, onclick: del }, icon('trash')));
+async function start() { // the first screen
+  const files = await vault.files();
+  gate(h('div', {}, h('h1', {}, 'MyThings'), files.length > 0 && [h('p', {}, files.length > 1 ? 'Which file do you want to open?' : 'Open your file, or create another one.'), files.map(f => fileRow(f, () => login(f.box, start), () => askDelete(f, 'from this device', 'Changes that were not synced are lost. A copy on GitHub stays there: delete it under "Files on GitHub".', async () => { await vault.removeFile(f.id); await start() })))],
+    btn('Create a new file', createFile), btn('Files on GitHub', github), btn('Open a backup file', () => { const i = h('input', { type: 'file', accept: '.json,application/json', onchange: async () => { try { login(check(JSON.parse(await i.files[0].text())), start) } catch (e) { toast(e instanceof SyntaxError ? 'This is not a MyThings file.' : e.message) } } }); i.click() }, 'plain')));
 }
-const back = () => btn('Back', welcome, 'plain');
-const repoFields = () => [h('label', { class: 'f' }, 'Private repository', h('input', { class: 'field', name: 'repo', placeholder: 'name/MyThings-data', value: OWNER ? OWNER + '/MyThings-data' : '', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', required: true })), h('label', { class: 'f' }, 'Access key', h('input', { class: 'field', name: 'token', type: 'password', autocomplete: 'off', placeholder: 'github_pat_…', required: true }))];
-function locked() {
-  if (dlg.open) dlg.close(); $('#toast').replaceChildren(); cloud.forget(); Object.assign(ui, { sel: null, open: false, menu: false, draft: '', tag: '' }); ui.picked.clear();
-  const f = form([icon('lock', 40), h('h1', {}, 'MyThings'), user(), pass('Passphrase', 'p1', 'current-password'), keepBox()], async x => { await vault.unlock(x.p1, !!x.keep); started() }, 'Unlock'); gate(f); f.p1.focus();
+function askDelete(f, where, note, run) { dialog(`Delete “${f.name}”?`, h('p', {}, `The file and all its tasks are deleted ${where}. This cannot be undone. `, note), form([], async () => { await run(); if (dlg.open) dlg.close(); toast(`“${f.name}” was deleted.`) }, 'Delete for good', 'red')) }
+function createFile() {
+  gate(form([h('h1', {}, 'Create a new file'), field('Name of the file', { name: 'name', placeholder: 'For example: Private', maxlength: 40 }), userField(''), pass('Password', 'p1', 'new-password'), pass('Password again', 'p2', 'new-password'), show(), h('p', {}, 'At least 10 characters. The password encrypts the file. Nobody can reset it, so keep it in your password manager.'), keepBox()], async x => {
+    const name = x.name.trim(), user = x.username.trim(); if (!name || !user) throw Error('Please enter a name for the file and a user name.'); twoPass(x);
+    if ((await vault.files()).some(f => f.name.toLowerCase() === name.toLowerCase())) throw Error('A file with this name is already on this device.');
+    await vault.create(name, user, x.p1, !!x.keep); navigator.storage?.persist?.(); started();
+  }, 'Create'), back(start)); $('[name=name]').focus();
 }
-async function started() { cloud.readCalendars(); draw(); cloud.sync() }
+function login(box, to, conf) {
+  const b = check(box), f = form([icon('lock', 40), h('h1', {}, b.name), userField(b.user, { required: !!b.user }), pass('Password', 'p1', 'current-password'), show(), keepBox()], async x => { await vault.login(box, x.username, x.p1, !!x.keep, conf); navigator.storage?.persist?.(); started() }, 'Log in');
+  gate(h('div', {}, f, btn(to === start ? 'Other files' : 'Back', to, 'plain'))); f.p1.focus();
+}
+function github() {
+  gate(form([h('h1', {}, 'Files on GitHub'), h('p', {}, 'Open a file that you already use on another device, or delete one.'), ...repoFields()], async x => listRemote(await cloud.look(x.repo, x.token, true)), 'Show files'), back(start));
+}
+function listRemote({ conf, files }) {
+  const again = async () => listRemote(await cloud.look(conf.repo, conf.token, true));
+  gate(h('div', {}, h('h1', {}, 'Files on GitHub'), files.length ? files.map(f => fileRow(f, () => login(f.box, () => listRemote({ conf, files }), { ...conf, sent: f.path !== 'data.json' }), () => askDelete(f, 'from GitHub', 'On a device that has this file, the copy there stays until you delete it there.', async () => { await cloud.removeRemote(conf, f.path); await again() }))) : h('p', {}, 'There are no files in this repository.'), back(start)));
+}
+async function locked(id) {
+  if (dlg.open) dlg.close(); $('#toast').replaceChildren(); cloud.forget(); Object.assign(ui, { view: 'inbox', sel: null, open: false, menu: false, draft: '', tag: '' }); ui.picked.clear(); app.replaceChildren();
+  const f = (await vault.files()).find(x => x.id === id); f ? login(f.box, start) : start();
+}
+async function started() { cloud.readCalendars(); draw(); await cloud.sync(); if (cloud.stale()) refresh(true) }
+async function refresh(quiet) { if (!quiet) toast('Reading your calendars …'); const bad = await cloud.refresh(); if (!vault.v) return; if (bad.length) toast(bad.join(' ')); else if (!quiet) toast('Calendars are up to date.') }
 
 /* ---------- drawing ---------- */
 const now = () => new Date(), task = () => vault.v.data.items[ui.sel], typing = () => document.activeElement?.matches?.('#entry input:not([type=checkbox]),#entry textarea,#list input.t,.add input') && !!document.activeElement.value;
@@ -85,8 +105,8 @@ function list() {
       h('button', { type: 'button', class: 'ic', 'aria-label': (t.done ? 'Not done: ' : 'Mark done: ') + t.title, onclick: () => finish(t.id) }, icon(t.done ? 'undo' : 'done', 24)));
   };
   const EMPTY = { inbox: 'Nothing in the inbox.', diary: 'No tasks with a date and no appointments.', planned: 'No tasks with a date yet.', projects: 'No projects yet. Choose a task and give it a project.', done: 'Nothing done yet.' };
-  const refresh = ui.view === 'diary' && !ui.picked.size && cloud.calendars(vault.v.data).length > 0 && h('div', { class: 'refresh' }, h('a', { class: 'btn plain', href: RUN }, '1. Refresh calendars'), btn('2. Paste', () => paste(), 'plain'));
-  box.replaceChildren(...(refresh ? [refresh] : []), ...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag ? 'No tasks with this tag here.' : EMPTY[ui.view])])); box.scrollTop = top;
+  const bar = ui.view === 'diary' && cloud.sources().length > 0 && h('div', { class: 'refresh' }, btn('Refresh calendars', () => refresh(), 'plain'));
+  box.replaceChildren(...(bar ? [bar] : []), ...(gs.some(g => g.rows.length) ? gs.flatMap(g => [g.name && h('h2', {}, g.name, g.project && btn('Rename', () => rename(g.name), 'plain')), ...g.rows.map(row)]).filter(Boolean) : [h('p', { class: 'empty' }, ui.tag ? 'No tasks with this tag here.' : EMPTY[ui.view])])); box.scrollTop = top;
 }
 function select(id) { if (ui.sel === id) return; ui.sel = id; ui.newProject = false; for (const r of document.querySelectorAll('.row[data-id]')) r.classList.toggle('on', r.dataset.id === id); entry() }
 function rename(old) { dialog('Rename project', form([h('label', { class: 'f' }, 'Name', h('input', { class: 'field', name: 'n', value: old, required: true }))], x => { const n = x.n.trim(); if (!n) return; for (const [id, t] of Object.entries(vault.v.data.items)) if (t.project === old) vault.edit(id, { project: n }); dlg.close(); draw() }, 'Rename')) }
@@ -133,27 +153,44 @@ function settings() {
   const copy = t => navigator.clipboard.writeText(t).then(() => toast('Copied.'), () => toast('Copying is not possible here.'));
   dialog('Settings',
     h('h2', {}, 'Sync between your devices'),
-    conf ? [h('p', {}, `Connected to ${conf.repo}. `, h('b', {}, cloud.state.text)), cloud.state.box && form([user(), pass('New passphrase', 'p1', 'current-password')], async x => { await cloud.adopt(cloud.state.box, x.p1); await cloud.sync(); draw(); settings() }, 'Continue with it'), h('div', { class: 'foot' }, btn('Sync now', wait(cloud.sync)), btn('Disconnect this device', wait(async () => { await vault.setConf(null); cloud.state.text = ''; cloud.state.bad = false; cloud.state.box = null }), 'plain'))]
+    conf ? [h('p', {}, `Connected to ${conf.repo}. `, h('b', {}, cloud.state.text)), cloud.state.gone && h('div', { class: 'foot' }, btn('Upload it again', wait(async () => { await vault.setConf({ ...conf, base: {}, sent: false }); await cloud.sync() }))), cloud.state.box && form([pass('New password', 'p1', 'current-password'), show()], async x => { await cloud.adopt(cloud.state.box, x.p1); await cloud.sync(); draw(); settings() }, 'Continue with it'), h('div', { class: 'foot' }, btn('Sync now', wait(cloud.sync)), btn('Disconnect this device', wait(async () => { await vault.setConf(null); cloud.state.text = ''; cloud.state.bad = cloud.state.gone = false; cloud.state.box = null }), 'plain'))]
       : [h('ol', {}, h('li', {}, out(KEY, 'Create an access key on GitHub'), '. Under "Repository access", choose "Only select repositories" and then MyThings-data. The permissions are already filled in: Contents and Gists.'), h('li', {}, 'Copy the key and paste it here. Keep it in your password manager for your other devices.')),
-      form(repoFields(), async x => { const r = await cloud.look(x.repo, x.token); if (!r.box) { await vault.setConf(r.conf); await cloud.sync(); if (cloud.state.bad) toast(cloud.state.text); draw(); return settings() }
-        dialog('Tasks found', h('p', {}, 'This repository already holds tasks. They are brought together with the ones on this device. From then on, this device uses the passphrase of the repository.'), form([user(), pass('Passphrase of these tasks', 'p1', 'current-password')], async y => { await cloud.adopt(r.box, y.p1); await vault.setConf(r.conf); await cloud.sync(); draw(); settings() }, 'Bring together')) }, 'Connect')],
-    h('h2', {}, 'Calendars shown in MyThings'),
-    cloud.calendars(vault.v.data).map(c => h('div', { class: 'cal' }, h('span', {}, h('b', {}, c.name), `, ${c.events.length} appointments, read ${m.dayName(new Date(c.read), now())} ${m.clock(new Date(c.read))}`), btn('Remove', () => { cloud.dropCalendar(c.name); settings() }, 'plain'))),
-    h('div', { class: 'foot' }, h('a', { class: 'btn', href: RUN }, '1. Run shortcut'), btn('2. Paste', () => paste().then(ok => ok && settings())), btn('Open a calendar file', () => { const i = h('input', { type: 'file', accept: '.ics,text/calendar', onchange: async () => { if (await take(await i.files[0].text())) settings() } }); i.click() }, 'plain')),
-    h('details', {}, h('summary', {}, 'Set up the shortcut (once)'), h('ol', {}, SETUP.map(s => h('li', {}, s))), h('p', {}, 'The addresses stay in the Shortcuts app on your Apple devices. MyThings receives only the appointments, encrypts them and syncs them to your other devices.')),
+      form(repoFields(), async x => { const r = await cloud.look(x.repo, x.token); await vault.setConf(r.conf); await cloud.sync(); if (cloud.state.bad) toast(cloud.state.text); if (vault.v) { draw(); settings() } }, 'Connect')],
+    h('h2', {}, 'Calendars shown in MyThings'), ...calendarSettings(),
     h('h2', {}, 'Your tasks in other calendars'),
     !conf ? h('p', {}, 'Connect your repository first.') : feed ? [h('p', {}, 'Subscribe to this address in Apple Calendar or Google Calendar. Google may take up to a day to show changes. Anyone who has the address can read the shortened titles and times.'), h('code', {}, feed.url), h('div', { class: 'foot' }, btn('Copy address', () => copy(feed.url)), btn('Switch off', wait(async () => { await cloud.stopFeed() }), 'plain'))]
       : [h('p', {}, 'Creates an address with the shortened titles and times of your planned tasks. It is not encrypted: anyone who has the address can read it. Notes, links, projects and tags are never included.'), h('div', { class: 'foot' }, btn('Create address', wait(cloud.startFeed)))],
-    h('h2', {}, 'Passphrase and backup'),
-    h('div', { class: 'foot' }, btn('Change passphrase', () => dialog('Change passphrase', h('p', {}, 'Your other devices ask for the new one at their next sync. Older backups still open with the old one.'), form([user(), pass('Current passphrase', 'p0', 'current-password'), pass('New passphrase', 'p1', 'new-password'), pass('Again', 'p2', 'new-password')], async x => { twoPass(x); await cloud.changePassphrase(x.p0, x.p1); dlg.close(); toast('Passphrase changed.') }, 'Change'))), btn('Save encrypted backup', backup)),
+    h('h2', {}, 'This file'),
+    h('p', {}, h('b', {}, vault.v.lock.name), vault.v.lock.user && `, user name ${vault.v.lock.user}`),
+    h('div', { class: 'foot' }, btn('Change password', () => dialog('Change password', h('p', {}, 'Your other devices ask for the new one at their next sync. Older backups still open with the old one.'), form([pass('Current password', 'p0', 'current-password'), pass('New password', 'p1', 'new-password'), pass('New password again', 'p2', 'new-password'), show()], async x => { twoPass(x); await cloud.changePassword(x.p0, x.p1); dlg.close(); toast('Password changed.') }, 'Change'))), btn('Save encrypted backup', backup),
+      btn('Delete this file', () => askDelete(vault.v.lock, conf ? 'from GitHub and from this device' : 'from this device', conf ? 'Your calendar link stops working. Other devices keep their copy until you delete it there.' : '', async () => { await cloud.removeEverywhere(); await locked() }), 'plain')),
     h('p', { class: 'n' }, 'MyThings ' + VERSION));
 }
-const RUN = 'shortcuts://run-shortcut?name=MyThings%20calendars';
-const SETUP = ['Copy the address of each calendar. Google Calendar on a computer: Settings, your calendar, "Secret address in iCal format". Apple Calendar: share the calendar as a public calendar and copy its link. Change "webcal://" at the start to "https://".', 'Open the Shortcuts app, tap + and name the new shortcut "MyThings calendars".', 'Add the action "URL" and paste the addresses, each as its own entry.', 'Add the action "Get Contents of URL".', 'Add the action "Get Text from Input".', 'Add the action "Combine Text", with new lines.', 'Add the action "Copy to Clipboard".', 'Run it once and allow it to connect to the addresses.'];
-async function take(text) { try { const n = await cloud.takeCalendars(text); toast('Read: ' + n.join(', ') + '.'); return true } catch (e) { toast(e.message); return false } }
-async function paste() { let t; try { t = await navigator.clipboard.readText() } catch { toast('Pasting was not allowed.'); return false } return take(t) }
+const DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/gmh97sn5dn-ops/MyThings/tree/main/relay';
+function calendarSettings() {
+  const relay = vault.meta('relay'), list = cloud.calendars(vault.v.data), all = [...cloud.sources().map(s => ({ ...s, ...list.find(k => k.id === s.id) })), ...list.filter(k => !cloud.sources().some(s => s.id === k.id))];
+  const rows = all.map(k => h('div', { class: 'cal' }, h('span', {}, h('b', {}, k.name), k.read ? `, ${k.events.length} appointments, read ${m.dayName(new Date(k.read), now())} ${m.clock(new Date(k.read))}` : ', not read yet'), btn('Remove', () => { cloud.dropCalendar(k.id); settings() }, 'plain')));
+  const file = btn('Open a calendar file', () => { const i = h('input', { type: 'file', accept: '.ics,text/calendar', onchange: async () => { try { const t = await i.files[0].text(), name = calendarName(t) || i.files[0].name.replace(/\.ics$/i, ''); cloud.keepCalendar('file-' + name, name, t); settings() } catch { toast('This calendar could not be read.') } } }); i.click() }, 'plain');
+  if (!relay?.url) return [...rows, h('p', {}, 'Google and Apple do not let web pages read calendar links. A small relay in your own free Cloudflare account does it for MyThings. It stores nothing, and only your key opens it.'),
+    h('div', { class: 'foot' }, btn(relay ? 'Continue the setup' : 'Set up the relay', () => { if (!relay) vault.setMeta('relay', { url: '', key: [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('') }); relaySetup() }), file)];
+  return [...rows, h('div', { class: 'foot' }, btn('Add a calendar', addCalendar), all.length > 0 && btn('Refresh now', async e => { e.target.disabled = true; await refresh(); if (vault.v && dlg.open) settings() }), file, btn('Change relay', relaySetup, 'plain'))];
+}
+function relaySetup() {
+  const relay = vault.meta('relay');
+  dialog('Calendar relay', h('ol', {}, h('li', {}, 'Copy this key:', h('div', { class: 'foot' }, h('code', {}, relay.key), btn('Copy', () => navigator.clipboard.writeText(relay.key).then(() => toast('Copied.'), () => toast('Copying is not possible here.'))))), h('li', {}, out(DEPLOY, 'Open Cloudflare'), ' and create a free account or log in. Connect GitHub when asked: Cloudflare puts a copy of the relay there. Paste the key as RELAY_KEY and deploy.'), h('li', {}, 'Copy the address of the finished relay. It ends with workers.dev. Paste it here.')),
+    form([field('Address of the relay', { name: 'url', type: 'url', placeholder: 'https://mythings-relay.….workers.dev', value: relay.url, autocapitalize: 'off' })], async x => {
+      let u; try { u = new URL(x.url.trim()) } catch { } if (u?.protocol !== 'https:' || !u.hostname.endsWith('.workers.dev')) throw Error('The address must start with https:// and end with workers.dev');
+      const next = { key: relay.key, url: u.origin + '/' }; await cloud.testRelay(next); vault.setMeta('relay', next); vault.on.change(); cloud.sources().length ? settings() : addCalendar();
+    }, 'Connect'));
+}
+function addCalendar() {
+  dialog('Add a calendar', h('p', {}, 'Google: open the calendar settings on a computer, choose the calendar and copy "Secret address in iCal format". Apple: share the calendar as a public calendar and copy its link.'), form([field('Name', { name: 'name', placeholder: 'For example: Work', maxlength: 40 }), field('Address', { name: 'url', placeholder: 'https:// or webcal://', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' })], async x => {
+    const name = x.name.trim(), url = x.url.trim().replace(/^webcals?:/i, 'https:'); if (!/^https:\/\/\S+$/.test(url)) throw Error('Please paste an address that starts with https:// or webcal://'); const id = m.uid(), text = await cloud.fetchCalendar(url); if (!vault.v) return;
+    cloud.keepCalendar(id, name, text); vault.setMeta('sources', [...cloud.sources(), { id, name, url }]); settings(); toast(name + ' was added.');
+  }, 'Add'), h('p', {}, 'The address is stored only in your encrypted file.'));
+}
 async function backup() {
-  await vault.save(); const f = new File([JSON.stringify((await kv.get('data')).box)], `mythings-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  await vault.save(); const f = new File([JSON.stringify((await kv.get('file:' + vault.v.lock.id)).box)], `mythings-${vault.v.lock.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => { });
   const u = URL.createObjectURL(f); h('a', { href: u, download: f.name }).click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
 }
@@ -164,9 +201,9 @@ vault.on.outside = () => { cloud.readCalendars(); outside() }; vault.on.lock = l
 cloud.state.on = () => { if (vault.v && $('nav')) nav() };
 narrow.addEventListener('change', () => draw());
 let day = new Date().getDate(), minute = 0;
-function tick() { if (!vault.v) return; if (Date.now() >= vault.v.until) return void vault.lock(); if (++minute % 12 === 0) { if (!document.hidden && minute % 36 === 0) cloud.sync(); if (!typing() && !dlg.open) { list(); if (day !== (day = new Date().getDate())) entry() } } }
+function tick() { if (!vault.v) return; if (Date.now() >= vault.v.until) return void vault.lock(); if (++minute % 12 === 0) { if (!document.hidden && minute % 36 === 0) { cloud.sync(); if (cloud.stale()) refresh(true) } if (!typing() && !dlg.open) { list(); if (day !== (day = new Date().getDate())) entry() } } }
 setInterval(tick, 5000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; tick(); if (vault.v) vault.reload().catch(() => { }).then(cloud.sync) });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; tick(); if (vault.v) vault.reload().catch(() => { }).then(cloud.sync).then(() => { if (vault.v && cloud.stale()) refresh(true) }) });
 addEventListener('online', () => cloud.sync());
 addEventListener('keydown', e => { if (e.key === 'Escape' && ui.menu) { ui.menu = false; nav() } });
 if ('serviceWorker' in navigator) {
@@ -174,4 +211,4 @@ if ('serviceWorker' in navigator) {
   let had = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { if (r.waiting) offer(r.waiting); r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w) }) }) }).catch(() => { });
 }
-try { if (await vault.resume()) await started(); else if (await vault.exists()) locked(); else welcome() } catch (e) { gate(h('div', {}, h('h1', {}, 'MyThings'), h('p', {}, 'This browser does not allow MyThings to store data. Private windows often block it.'))) }
+try { if (await vault.resume()) await started(); else await start() } catch (e) { gate(h('div', {}, h('h1', {}, 'MyThings'), h('p', {}, 'This browser does not allow MyThings to store data. Private windows often block it.'))) }

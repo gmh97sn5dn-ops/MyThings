@@ -1,7 +1,7 @@
 // node --test tests/*.test.mjs
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as m from '../model.js'; import * as c from '../crypto.js';
-import { appointments, readText } from '../appointments.js';
+import { appointments, calendarName } from '../appointments.js';
 const T = (o, updated = '2027-01-01T00:00:00.000Z') => ({ ...m.newTask('x'), updated, ...o });
 const now = new Date('2027-01-04T09:00');
 test('due, linked and status', () => {
@@ -30,9 +30,11 @@ test('calendar file', () => {
   assert.equal(appointments(s, 'X', now).length, 2);
 });
 test('encryption', async () => {
-  const l = await c.makeLock('Grüne Tasse 42'), v = { a: 'ä' }, x = await c.seal(v, l), y = await c.seal(v, l); assert.notEqual(x.data, y.data);
-  assert.deepEqual(await c.open(x, await c.lockFor('Gru\u0308ne Tasse 42', x)), v); assert.equal(l.key.extractable, false);
-  await assert.rejects(async () => c.open(x, await c.lockFor('wrong passphrase', x)), /does not open/);
+  const l = { ...await c.makeLock('Grüne Tasse 42'), id: 'a', name: 'Private', user: 'Anna' }, v = { a: 'ä' }, x = await c.seal(v, l), y = await c.seal(v, l); assert.notEqual(x.data, y.data); assert.notEqual(x.cipher.iv, y.cipher.iv);
+  assert.deepEqual((await c.login(x, ' anna ', 'Gru\u0308ne Tasse 42')).data, v); assert.equal(l.key.extractable, false);
+  await assert.rejects(c.login(x, 'Anna', 'wrong password'), /not correct/); await assert.rejects(c.login(x, 'Bert', 'Grüne Tasse 42'), /not correct/);
+  await assert.rejects(c.open({ ...x, user: 'Bert' }, l), /not correct/); // the readable part cannot be changed unnoticed
+  assert.throws(() => c.check({ ...x, version: 3 }), /newer/);
 });
 test('appointments: repeats, moved and cancelled ones, time zones', () => {
   const ics = `BEGIN:VCALENDAR
@@ -69,8 +71,7 @@ END:VCALENDAR`.replace(/\n/g, '\r\n');
   const e = appointments(ics, 'CAL_WORK', now, 0, 25);
   assert.deepEqual(e.map(x => [x.title, x.start]), [['Weekly', '2027-01-04T08:00:00.000Z'], ['Holiday', '2027-01-06'], ['Weekly moved', '2027-01-19T13:00:00.000Z'], ['Weekly', '2027-01-25T08:00:00.000Z']]);
   assert.equal(e[2].id, 'CAL_WORK|w|2027-01-18T09:00:00');
-  const two = readText(ics.replace('VERSION:2.0', 'VERSION:2.0\r\nX-WR-CALNAME:Work') + '\n\n' + ics.replace('VERSION:2.0', 'X-WR-CALNAME:Family'), now);
-  assert.deepEqual([...two.keys()], ['Work', 'Family']); assert.equal(readText('hello').size, 0);
+  assert.equal(calendarName(ics.replace('VERSION:2.0', 'X-WR-CALNAME:Work')), 'Work');
 });
 test('views', () => {
   const d = m.blank(); d.items.a = T({ title: 'late', date: '2027-01-02' }); d.items.b = T({ title: 'p', project: 'Flat', tags: ['phone'] });

@@ -1,4 +1,4 @@
-/* Reads calendar files (iCalendar). Runs in the browser; the text comes from the clipboard or a file. */
+/* Reads calendar files (iCalendar). Runs in the browser; the text comes from the relay or a file. */
 import ICAL from './ical.js';
 const DAY = 864e5;
 const p2 = n => String(n).padStart(2, '0'), ymd = t => `${t.year}-${p2(t.month)}-${p2(t.day)}`;
@@ -39,14 +39,4 @@ function zoned(t, tz) {
   let at = want; for (let i = 0; i < 3; i++) { const o = Object.fromEntries(f.formatToParts(at).map(p => [p.type, +p.value])); at += want - Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second) }
   return at;
 }
-
-/* Several calendars in one text, one after the other. Each is known by the name written inside it. */
-export function readText(text, now = new Date()) {
-  const parts = text.match(/BEGIN:VCALENDAR[\s\S]*?END:VCALENDAR/g) ?? [], out = new Map();
-  for (const p of parts) {
-    const name = String(new ICAL.Component(ICAL.parse(p)).getFirstPropertyValue('x-wr-calname') || 'Calendar').trim() || 'Calendar';
-    if (name === 'MyThings') continue; // your own tasks, coming back through the calendar link
-    out.set(name, [...(out.get(name) ?? []), ...appointments(p, name, now)]);
-  }
-  return out;
-}
+export const calendarName = text => String(new ICAL.Component(ICAL.parse(text)).getFirstPropertyValue('x-wr-calname') || '').trim();
