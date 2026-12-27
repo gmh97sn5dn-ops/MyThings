@@ -3,8 +3,10 @@
 /* All colours are here. Dark is the standard; theme.js sets data-theme="light" if you chose light in the settings. */
 :root{--top:env(safe-area-inset-top,0px);--low:env(safe-area-inset-bottom,0px);--round:10px;
  color-scheme:dark;--bg:#1f2023;--side:#18191b;--card:#282a2e;--field:#202124;--on:#3a3d43;--line:#383a3f;--edge:#74777e;--text:#e4e4e1;--soft:#adb0b5;--strong:#dcdcd8;--strongtext:#232427;
+ --blue:#6ea3e6;--green:#74b98a;--violet:#a891e8;--cyan:#5fbcc9;--pink:#dd8fc0;--grey:#9b9ea5;
  --red:#b23a34;--redtext:#fff;--yellow:#e9c84f;--yellowtext:#26272a;--shade:rgba(0,0,0,.5);--shadow:0 8px 28px rgba(0,0,0,.45)}
 :root[data-theme=light]{color-scheme:light;--bg:#f4f4f2;--side:#e9e9e6;--card:#fff;--field:#fff;--on:#e2e2de;--line:#e0e0dc;--edge:#868990;--text:#2f3237;--soft:#5b5f66;--strong:#3b3f45;--strongtext:#fff;
+ --blue:#3b78c4;--green:#3f9160;--violet:#7a5fc9;--cyan:#1f8b9b;--pink:#b9569a;--grey:#7d8087;
  --red:#c0423b;--yellow:#f8dc6a;--shade:rgba(47,50,55,.35);--shadow:0 8px 28px rgba(47,50,55,.18)}
 html,body,#app{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;overscroll-behavior:none}
@@ -36,6 +38,8 @@ main{flex:1;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:10px;min-height:68px;padding:var(--top) 18px 0;border-bottom:1px solid var(--line);flex:none}
 header h1{font-size:25px;line-height:1.1}header .n{font-size:14px;color:var(--soft);white-space:nowrap}
 .add{display:flex;gap:8px}.add input{flex:1;height:44px;padding:0 14px;border:1px solid var(--edge);font-size:16px;background:var(--field);-webkit-appearance:none}
+.new{position:relative;flex:1;display:flex}.new input{padding-right:46px}.new .ic{position:absolute;right:0;top:0;width:44px;min-height:44px;color:var(--soft)}
+.busy svg{animation:turn 1.6s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.busy svg{animation:none;opacity:.5}}
 header .add{flex:0 1 460px;margin-left:auto}header select{width:auto;max-width:150px;flex:none}
 .bulk{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:8px 0}.bulk b{margin-right:auto}.bulk select{width:150px;min-height:44px}
 #list{flex:1 1 50%;overflow-y:auto;padding:6px 10px 12px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -50,14 +54,18 @@ header .add{flex:0 1 460px;margin-left:auto}header select{width:auto;max-width:1
 .row.late :focus-visible,.row.soon :focus-visible{outline-color:currentColor;outline-offset:-3px}
 .row .open{flex:1;min-height:62px;padding:8px 0;border:0;background:none;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:3px}
 .row .open b{font-size:16px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}.row .open span{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px}.row .open i{font-style:normal;font-weight:600}
-.event{gap:12px;padding:0 16px 0 14px;font-size:15px}.event .t{flex:1;overflow-wrap:anywhere;padding:6px 0}.event .w{font-weight:500;font-size:14px;white-space:nowrap}.event small{font-size:14px}
-button.event{width:100%;border:1px solid var(--line);background:none;color:var(--soft);text-align:left}button.event.on{background:var(--on);color:var(--text)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:5px;flex:none;background:var(--grey)}.dot.blue{background:var(--blue)}.dot.green{background:var(--green)}.dot.violet{background:var(--violet)}.dot.cyan{background:var(--cyan)}.dot.pink{background:var(--pink)}
+.info .dot{margin-right:7px}
+.swatches{display:flex}.swatches button{width:34px;height:40px;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center}.swatches .dot{width:18px;height:18px;border-radius:9px}.swatches [aria-pressed=true] .dot{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--text)}
+button.event{width:100%;min-height:30px;margin:0;padding:3px 14px 3px 19px;gap:12px;border:0;background:none;font-size:14px;line-height:1.35;text-align:left}button.event:hover{background:var(--card)}button.event.on{background:var(--on)}
+.event .t{flex:1;overflow-wrap:anywhere}.event .w{min-width:84px;flex:none;color:var(--soft);font-size:13px;white-space:nowrap}.event small{font-size:13px;color:var(--soft)}
+#list.diary h2{min-height:30px;padding-top:6px;font-size:13px}#list.diary .row:not(.event){min-height:38px;margin:2px 0;font-size:14px}#list.diary .row:not(.event) :is(.box,.ic){min-height:38px}#list.diary .row input.t{height:36px;font-size:14px}#list.diary .row :is(.d,.m){font-size:13px}
 .todo{display:flex;align-items:center;min-height:44px;background:var(--field);border:1px solid var(--line);border-radius:var(--round);margin-bottom:6px;font-size:15px}.todo.late{background:var(--red);border-color:var(--red);color:var(--redtext)}.todo.soon{background:var(--yellow);border-color:var(--yellow);color:var(--yellowtext)}.todo .box{width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;flex:none}
 .todo button{flex:1;min-height:44px;padding:4px 12px 4px 0;border:0;background:none;display:flex;align-items:center;gap:10px;text-align:left}.todo span{flex:1;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}.todo .gone{text-decoration:line-through}.todo b{font-size:14px}
 .found{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.found span{display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.found small{font-size:13px;color:var(--soft)}
 .text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
 .empty{padding:20px 10px;color:var(--soft)}
-#entry{flex:0 0 min(46%,350px);overflow-y:auto;background:var(--card);border-top:1px solid var(--line);padding:14px 20px calc(14px + var(--low))}
+#entry{flex:0 0 min(56%,520px);overflow-y:auto;background:var(--card);border-top:1px solid var(--line);padding:14px 20px calc(14px + var(--low))}
 #entry>.title{width:100%}.head{display:flex;gap:12px;margin-bottom:14px}
 .title{flex:1;height:44px;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:21px;font-weight:600;background:none}
 textarea.title{height:auto;line-height:1.25;resize:none;padding-bottom:6px;width:100%;flex:none;display:block}
@@ -83,8 +91,7 @@ dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px - var(-
 dialog h1{font-size:23px;margin-bottom:12px}dialog h2{font-size:17px;margin:22px 0 6px;padding-top:16px;border-top:1px solid var(--line)}dialog p,dialog ol{margin:0 0 10px;font-size:15px}dialog ol{padding-left:22px}dialog li{margin-bottom:6px}
 #entry .stack{display:flex;flex-direction:column;gap:10px}
 dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:14px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
-.cal{display:flex;align-items:center;gap:8px;font-size:15px}.cal span{flex:1;overflow-wrap:anywhere}
-.refresh{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0 4px;font-size:14px}.refresh .btn{font-weight:400}
+.cal{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;font-size:15px}.cal>span{flex:1 1 180px;overflow-wrap:anywhere}
 .choice{display:flex;gap:4px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:14px}.choice button{flex:1;min-height:44px;border:0;background:none}.choice button[aria-pressed=true]{background:var(--strong);color:var(--strongtext)}
 #toast{position:fixed;inset:auto;margin:0;left:50%;bottom:calc(20px + var(--low));transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--strong);color:var(--strongtext);border:0;border-radius:24px;box-shadow:var(--shadow);padding:4px 20px;min-height:48px;max-width:calc(100vw - 24px);z-index:9}#toast:empty{display:none}#toast button{min-height:44px;border:0;background:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .sync{font-size:11px;font-weight:400}
@@ -94,6 +101,7 @@ dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:
  .shell.menu::after{content:"";position:fixed;inset:0;background:var(--shade);z-index:4}
  nav button{flex-direction:row;justify-content:flex-start;gap:18px;padding:0 18px;font-size:19px;min-height:56px}.sync{font-size:13px}
  header{min-height:calc(60px + var(--top));padding:var(--top) 8px 0;gap:6px}header h1{font-size:23px;flex:1}header .n{padding-right:8px}header select{max-width:120px}
+ button.event{min-height:40px;font-size:15px}#list.diary .row:not(.event),#list.diary .row:not(.event) :is(.box,.ic){min-height:46px}#list.diary .row .open{min-height:46px;padding:5px 0}
  .bulk{padding:8px}.bulk b{width:100%}.bulk .btn{padding:0 10px}
  .bottom{padding:12px 12px calc(12px + var(--low));border-top:1px solid var(--line);flex:none}
  #entry{position:fixed;inset:0;z-index:3;border:0;background:var(--bg);padding:0;display:flex;flex-direction:column}
@@ -102,3 +110,5 @@ dialog form,dialog .stack{display:flex;flex-direction:column;gap:12px}code{font:
  #entry .body{flex:1;overflow-y:auto;padding:16px 16px calc(24px + var(--low));display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
  .cols{flex-direction:column}.cols>div{flex:none}.b{order:-1}
 }
+
+@media(pointer:coarse){button.event{min-height:40px}#list.diary .row:not(.event),#list.diary .row:not(.event) :is(.box,.ic){min-height:44px}}

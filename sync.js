@@ -57,10 +57,20 @@ async function run(me) {
    Your own title and notes are kept apart, as meta "ev:<appointment>" (see withOwn in model.js), so a refresh never touches them.
    "last" is the appointment as the calendar last had it, for when it is gone from there. */
 export const calendars = d => Object.entries(d.meta).filter(([k, x]) => k.startsWith('cal:') && x.v).map(([k, x]) => ({ id: k.slice(4), ...x.v })).sort((a, b) => a.name.localeCompare(b.name));
+/* Each calendar has a colour, without red and yellow, which mean overdue and urgent. Chosen ones are in meta "colors" = {<id>: name};
+   the others get the first free one. */
+export const COLORS = ['blue', 'green', 'violet', 'cyan', 'pink', 'grey'];
+export function colorsOf(d) {
+  const chosen = d.meta.colors?.v ?? {}, ids = [...new Set([...(d.meta.sources?.v ?? []).map(s => s.id), ...calendars(d).map(k => k.id)])], out = {};
+  for (const id of ids) if (COLORS.includes(chosen[id])) out[id] = chosen[id];
+  for (const id of ids) out[id] ??= freeColor(Object.values(out)); return out;
+}
+export const freeColor = used => COLORS.find(c => !used.includes(c)) ?? COLORS[used.length % COLORS.length];
+export function setColor(id, color) { vault.setMeta('colors', { ...vault.meta('colors'), [id]: color }); readCalendars(); vault.busy(); vault.on.outside(); vault.on.change() }
 export function readCalendars() {
-  const me = vault.v, events = new Map(); if (!me) return; const all = calendars(me.data), own = id => me.data.meta['ev:' + id]?.v;
-  for (const k of all) for (const { text, ...e } of k.events) { const [place = '', notes = ''] = k.texts?.[text] ?? []; events.set(e.id, withOwn({ ...e, place, notes, cal: k.name }, own(e.id))) }
-  for (const [key, { v: o }] of Object.entries(me.data.meta)) if (key.startsWith('ev:') && o && !events.has(key.slice(3)) && all.some(k => key.startsWith(`ev:${k.id}|`))) events.set(key.slice(3), withOwn({ ...o.last, missing: true }, o));
+  const me = vault.v, events = new Map(); if (!me) return; const all = calendars(me.data), colors = colorsOf(me.data), own = id => me.data.meta['ev:' + id]?.v;
+  for (const k of all) for (const { text, ...e } of k.events) { const [place = '', notes = ''] = k.texts?.[text] ?? []; events.set(e.id, withOwn({ ...e, place, notes, cal: k.name, color: colors[k.id] }, own(e.id))) }
+  for (const [key, { v: o }] of Object.entries(me.data.meta)) if (key.startsWith('ev:') && o && !events.has(key.slice(3)) && all.some(k => key.startsWith(`ev:${k.id}|`))) events.set(key.slice(3), withOwn({ ...o.last, color: colors[all.find(k => key.startsWith(`ev:${k.id}|`)).id], missing: true }, o));
   state.events = events;
   for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || (e.end || '') !== (t.ev.end ?? '') || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, ...linkTo(e) } }) }
 }
@@ -70,7 +80,7 @@ export function eventOf(id) {
   return t && { id, title: t.ev.title, start: t.ev.at, end: t.ev.end ?? '', allDay: t.ev.allDay, place: '', notes: '', cal: '', missing: true };
 }
 export function changeEvent(id, patch) { // patch: title or notes; empty = as in the calendar
-  const e = eventOf(id); if (!e) return; const { missing, ...last } = e.source ?? e, { title, notes } = { ...vault.meta('ev:' + id), ...patch }, own = { ...(title && title !== last.title && { title }), ...(notes && { notes }) };
+  const e = eventOf(id); if (!e) return; const { missing, color, ...last } = e.source ?? e, { title, notes } = { ...vault.meta('ev:' + id), ...patch }, own = { ...(title && title !== last.title && { title }), ...(notes && { notes }) };
   vault.setMeta('ev:' + id, Object.keys(own).length ? { ...own, last } : null); readCalendars(); vault.busy(); vault.on.change();
 }
 export function keepCalendar(id, name, text, mark) { // a calendar file as text
@@ -94,7 +104,7 @@ export async function setUp() {
   const me = vault.v, key = await fetcher.install(me.conf, me.lock.id); if (vault.v !== me) return;
   vault.setMeta('job', { repo: me.conf.repo.toLowerCase(), key, version: fetcher.VERSION }); if (vault.meta('relay')) vault.setMeta('relay', null); vault.on.change();
 }
-export function addSource(name, url) { vault.setMeta('sources', [...sources(), { id: uid(), name, url }]); vault.on.change() }
+export function addSource(name, url, color) { const id = uid(); vault.setMeta('sources', [...sources(), { id, name, url }]); setColor(id, color); vault.on.change() }
 export const failed = new Map(); // calendar id: what went wrong last time
 let fetching = null, more = false; export const reading = () => !!fetching;
 export function refresh() { // reads all calendars; one that fails keeps its last appointments
