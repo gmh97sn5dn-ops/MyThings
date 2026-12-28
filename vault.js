@@ -65,4 +65,6 @@ export function addAll(list) { // keeps their order, although the inbox shows th
 export function edit(id, patch) { const t = v.data.items[id]; if (!t) return; v.data.items[id] = { ...t, ...patch, updated: stamp(t.updated) }; changed() }
 export function remove(id) { const t = v.data.items[id]; if (!t) return; delete v.data.items[id]; v.data.gone[id] = stamp(t.updated); changed(); return () => { if (v) { v.data.items[id] = { ...t, updated: stamp(v.data.gone[id]) }; delete v.data.gone[id]; changed() } } }
 export const meta = k => v?.data.meta[k]?.v;
+export const newId = uid;
+export function put(pairs) { for (const [k, x] of pairs) v.data.meta[k] = { v: x, updated: stamp(v.data.meta[k]?.updated) }; changed() } // several at once: [[key, value]]
 export function setMeta(k, x) { v.data.meta[k] = { v: x, updated: stamp(v.data.meta[k]?.updated) }; save() }

@@ -1,6 +1,6 @@
 # MyThings
 
-A slim getting-things-done app for one person: inbox, today, diary, planned tasks, projects and a search. It runs in the browser on Mac, iPad and iPhone, and offline once it has been opened.
+A slim getting-things-done app for one person: inbox, today, diary, planned tasks, projects, funnels and a search. It runs in the browser on Mac, iPad and iPhone, and offline once it has been opened.
 
 **App:** https://gmh97sn5dn-ops.github.io/MyThings/
 
@@ -9,7 +9,7 @@ A slim getting-things-done app for one person: inbox, today, diary, planned task
 - This repository holds only the app's code, never any tasks.
 - Each file has a name, a user name and a password. Its tasks, notes, links, appointments and calendar addresses are encrypted with the password (PBKDF2 with 600,000 rounds, AES-GCM) before they are stored on the device or in the private repository `MyThings-data`. The file name and user name stay readable, so that you can choose a file. There is no way to reset the password.
 - Files stay in Google Drive or iCloud. Only their links are stored.
-- The optional calendar link is **not** encrypted. It is a secret gist with shortened titles and times. Anyone who has its address can read it, including earlier versions.
+- The optional calendar link is **not** encrypted. It is a secret gist with shortened titles and times. Anyone who has its address can read it, including earlier versions. To-dos that belong to a company in a funnel are left out.
 
 ## Files
 
@@ -22,6 +22,7 @@ A slim getting-things-done app for one person: inbox, today, diary, planned task
 | `app.js`, `style.css`, `theme.js` | The screen, dark or light |
 | `import.js` | Reading tasks pasted from another app |
 | `receive.js` | Taking tasks from MyDocMan when it opens MyThings |
+| `crm.js`, `funnel.js` | Funnels: companies, their next steps, interactions and shared documents |
 | `sw.js` | Offline use and updates |
 | `appointments.js`, `ical.js` | Reading calendar files |
 | `fetcher.js`, `calendar-job.mjs`, `nacl.js` | Reading calendar links through the private repository |

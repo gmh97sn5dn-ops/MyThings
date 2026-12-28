@@ -59,7 +59,7 @@ export const byText = (d, now) => d?.deadline && !d.only && midnight(d.deadline)
 
 export const tasks = data => Object.entries(data.items).map(([id, t]) => ({ id, ...t }));
 const names = list => [...new Set(list)].filter(Boolean).sort((a, b) => a.localeCompare(b));
-export const projects = data => names(Object.values(data.items).filter(t => !t.done).map(t => t.project));
+export const projects = data => names([...Object.values(data.items).filter(t => !t.done).map(t => t.project), ...Object.entries(data.meta).filter(([k, x]) => k.startsWith('funnel:') && x.v).map(([k]) => k.slice(7))]);
 export const tags = data => names(Object.values(data.items).filter(t => !t.done).flatMap(t => t.tags));
 
 /* The list for one view: [{name, rows:[{task,due,status}|{event}]}] */
@@ -95,9 +95,9 @@ export function groups(view, data, events, now, tag = '', far = false) { // far:
 
 /* Search: every word must occur, in any order; capitals and accents don't matter. The groups are like those of a view. */
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function finder(text) { const words = plain(text).split(/\s+/).filter(Boolean); return words.length ? (...parts) => { const s = plain(parts.filter(Boolean).join('\n')); return words.every(w => s.includes(w)) } : null }
 export function search(text, data, events, now, most = 100) {
-  const words = plain(text).split(/\s+/).filter(Boolean), has = (...parts) => { const s = plain(parts.filter(Boolean).join('\n')); return words.every(w => s.includes(w)) };
-  if (!words.length) return [];
+  const has = finder(text); if (!has) return [];
   const found = tasks(data).filter(t => has(t.title, t.notes, t.project, ...t.tags, ...t.links.map(l => l.name))).map(t => { const d = due(t, events); return { task: t, due: d, status: status(t, d, now) } });
   const over = e => (eventEnd(e) ?? eventStart(e)) < now, dates = [...events.values()].filter(e => has(e.title, e.source?.title, e.mine, e.place, e.notes, e.cal)).sort((a, b) => over(a) - over(b) || (eventStart(a) - eventStart(b)) * (over(a) ? -1 : 1)); // what comes next is first
   const group = (name, rows) => ({ name: rows.length > most ? `${name} (first ${most} of ${rows.length})` : name, rows: rows.slice(0, most) });
@@ -130,7 +130,7 @@ const marks = d => JSON.stringify([d.items, d.gone, d.meta].map(o => Object.entr
 export const differs = (a, b) => marks(a) !== marks(b);
 export const baseOf = d => Object.fromEntries(Object.entries(d.items).map(([id, t]) => [id, t.updated]));
 
-/* The calendar file other calendar apps subscribe to: shortened titles and times, nothing else */
+/* The calendar file other calendar apps subscribe to: shortened titles and times, nothing else. It is not encrypted, so to-dos of companies stay out. */
 export const shorten = (s, n = 30) => { const c = [...s.trim()]; return c.length <= n ? c.join('') : c.slice(0, n - 1).join('').trimEnd() + '…' };
 export function calendarFile(data, events) {
   const esc = s => s.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, ' ');
@@ -138,7 +138,7 @@ export function calendarFile(data, events) {
   const fold = line => { // at most 75 bytes per line, never cutting a character in two
     let out = '', n = 0; for (const c of line) { const b = new TextEncoder().encode(c).length; if (n + b > 73) { out += '\r\n '; n = 1 } out += c; n += b } return out };
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MyThings//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:MyThings', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
-  for (const t of tasks(data).filter(t => !t.done).sort((a, b) => a.id < b.id ? -1 : 1)) {
+  for (const t of tasks(data).filter(t => !t.done && !t.co).sort((a, b) => a.id < b.id ? -1 : 1)) {
     const d = due(t, events); if (!d) continue;
     const entry = (id, title, at, allDay) => {
       lines.push('BEGIN:VEVENT', `UID:${id}@mythings`, 'DTSTAMP:' + utc(new Date(t.updated)));
