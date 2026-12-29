@@ -16,7 +16,7 @@ const HOURS = { minute: 1 / 60, hour: 1, day: 24, week: 168, month: 730, date: 0
 export const UNITS = ['minute', 'hour', 'day', 'week', 'month'];
 export const timing = (n, unit) => ({ n, unit, off: n ? -n * HOURS[unit] : 0 });
 export const offset = ev => ev.unit ? { n: ev.n, unit: ev.unit } : ev.off && ev.off % 168 === 0 ? { n: -ev.off / 168, unit: 'week' } : ev.off && ev.off % 24 === 0 ? { n: -ev.off / 24, unit: 'day' } : { n: -ev.off || 0, unit: 'hour' };
-export const linkTo = e => ({ id: e.id, title: e.title, at: e.start, end: e.end || '', allDay: !!e.allDay });
+export const linkTo = e => ({ id: e.id, title: e.title, at: e.start, end: e.end || '', allDay: !!e.allDay, series: e.series });
 function shift(d, n, unit) { // days, weeks and months keep the time of day; the 31st becomes the last day of a shorter month
   if (unit === 'minute' || unit === 'hour') return new Date(+d + n * HOURS[unit] * HOUR);
   const r = new Date(d); if (unit !== 'month') { r.setDate(r.getDate() + n * (unit === 'week' ? 7 : 1)); return r }
@@ -100,9 +100,10 @@ export function search(text, data, events, now, most = 100) {
   const has = finder(text); if (!has) return [];
   const found = tasks(data).filter(t => has(t.title, t.notes, t.project, ...t.tags, ...t.links.map(l => l.name))).map(t => { const d = due(t, events); return { task: t, due: d, status: status(t, d, now) } });
   const over = e => (eventEnd(e) ?? eventStart(e)) < now, dates = [...events.values()].filter(e => has(e.title, e.source?.title, e.mine, e.place, e.notes, e.cal)).sort((a, b) => over(a) - over(b) || (eventStart(a) - eventStart(b)) * (over(a) ? -1 : 1)); // what comes next is first
+  const first = new Set(), next = dates.filter(e => { const k = e.series?.join(); if (!k) return true; if (first.has(k)) return false; first.add(k); return true }); // of a series only the next one
   const group = (name, rows) => ({ name: rows.length > most ? `${name} (first ${most} of ${rows.length})` : name, rows: rows.slice(0, most) });
   return [group('To-dos', found.filter(r => !r.task.done).sort((a, b) => (a.due?.at ?? 9e15) - (b.due?.at ?? 9e15) || (a.task.created < b.task.created ? 1 : -1))),
-    group('Appointments', dates.map(event => ({ event }))), group('Done', found.filter(r => r.task.done).sort((a, b) => a.task.done < b.task.done ? 1 : -1))].filter(g => g.rows.length);
+    group('Appointments', next.map(event => ({ event }))), group('Done', found.filter(r => r.task.done).sort((a, b) => a.task.done < b.task.done ? 1 : -1))].filter(g => g.rows.length);
 }
 
 /* Bringing two copies together. For each task the later change counts.

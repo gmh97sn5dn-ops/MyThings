@@ -1,4 +1,4 @@
-import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { readTasks, isJson } from './import.js'; import * as handover from './receive.js'; import * as crm from './crm.js'; import * as funnel from './funnel.js'; import { VERSION } from './version.js';
+import * as vault from './vault.js'; import * as kv from './store.js'; import * as cloud from './sync.js'; import * as m from './model.js'; import { check } from './crypto.js'; import { calendarName } from './appointments.js'; import { readTasks, isJson } from './import.js'; import * as handover from './receive.js'; import { shares, repeatKey } from './series.js'; import * as crm from './crm.js'; import * as funnel from './funnel.js'; import { VERSION } from './version.js';
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg'), narrow = matchMedia('(max-width:700px)');
 function h(tag, a = {}, ...kids) { // text is always inserted as text, never as HTML
   const e = document.createElement(tag);
@@ -203,7 +203,11 @@ const dot = (color, name) => h('span', { class: `dot ${color ?? 'grey'}`, role: 
 /* The colours to choose from, as small round buttons */
 function swatches(name, now, pick) { const box = h('div', { class: 'swatches', role: 'group', 'aria-label': `Colour for ${name}` }, cloud.COLORS.map(c => h('button', { type: 'button', 'aria-label': c, 'aria-pressed': String(c === now), onclick: e => { for (const b of box.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); pick(c) } }, h('span', { class: 'dot ' + c })))); return box }
 const sign = (name, text) => h('span', { class: 'sign', role: 'img', 'aria-label': text, title: text }, icon(name, 17));
-const todos = id => m.tasks(vault.v.data).filter(t => t.ev?.id === id);
+/* The to-dos of an appointment. In a series they show on every one of its appointments; finished ones there only for the rest of the day. */
+function todos(id) {
+  const keys = cloud.eventOf(id)?.series, events = cloud.state.events, recent = t => !t.done || localDay(new Date(t.done)) === today();
+  return m.tasks(vault.v.data).filter(t => t.ev && (t.ev.id === id || keys && recent(t) && !events.get(t.ev.id)?.apart && (shares(t.ev.series, keys) || keys.includes(repeatKey(t.ev.id)))));
+}
 const linked = text => text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((s, i) => i % 2 ? h('a', { href: s, target: '_blank', rel: 'noopener noreferrer' }, s) : s);
 /* An appointment in the bottom frame. Everything typed here stays in MyThings; the calendar itself is never changed. */
 function eventEntry() {
@@ -220,10 +224,11 @@ function eventEntry() {
   const todo = ui.todo ??= { title: '', n: -1, unit: 'day', date: '', time: '' }, input = h('input', { class: 'field', 'aria-label': 'New to-do', placeholder: 'New to-do for this appointment', autocomplete: 'off', value: todo.title, oninput: x => { todo.title = x.target.value; vault.busy() } });
   const add = x => { x.preventDefault(); const t = todo.title.trim(); if (!t) return input.focus(); if (todo.unit === 'date' && !todo.date) return toast('Please choose a date.'); const n = vault.add(t); vault.edit(n, { ev: { ...m.linkTo(cloud.eventOf(id)), ...m.timing(todo.n, todo.unit) }, ...(todo.unit === 'date' && { date: todo.date, time: todo.time }) }); todo.title = input.value = ''; list(); head(true); show(); if (!mob) input.focus() };
   const b = h('div', { class: 'b' }, h('div', { class: 'f' }, 'To-dos', rows), h('form', { class: 'stack', onsubmit: add }, input, whenFields(todo, o => { const still = o.unit === 'date' && todo.unit === 'date'; Object.assign(todo, o); if (!still) entry() }), btn('Add to-do', null, 'dark', 'submit')));
-  const c = h('div', { class: 'c' }, h('label', { class: 'f' }, 'My notes', h('textarea', { class: 'field', rows: mob ? 5 : 7, value: e.mine ?? '', oninput: x => change({ notes: x.target.value }) })), src.notes && h('div', { class: 'f' }, 'Notes from the calendar', h('div', { class: 'text' }, linked(src.notes))));
+  const c = h('div', { class: 'c' }, h('label', { class: 'f' }, e.series ? 'My notes for the whole series' : 'My notes', h('textarea', { class: 'field', rows: mob ? 5 : 7, value: e.mine ?? '', oninput: x => change({ notes: x.target.value }) })), src.notes && h('div', { class: 'f' }, 'Notes from the calendar', h('div', { class: 'text' }, linked(src.notes))));
+  const apart = on => () => { cloud.setApart(id, on); draw() }, group = e.series ? h('div', { class: 'info series' }, icon('refresh', 15), e.count > 1 ? `Part of a series. Notes and to-dos show on all ${e.count} appointments.` : 'Part of a series. Notes and to-dos show on all its appointments.', cloud.state.events.has(id) && btn('Keep this one separate', apart(true), 'plain')) : e.apart && h('div', { class: 'info series' }, 'Kept separate from its series.', btn('Share notes and to-dos again', apart(false), 'plain'));
   const cols = h('div', { class: 'cols event-cols' }, b, c); show();
-  if (mob) box.replaceChildren(h('div', { class: 'bar' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Back to the list', onclick: () => { ui.open = false; ui.ev = null; draw() } }, icon('back', 28)), h('span', {}, VIEWS[ui.view])), h('div', { class: 'body' }, title, info, gone || '', cols));
-  else box.replaceChildren(title, info, gone || '', cols);
+  if (mob) box.replaceChildren(h('div', { class: 'bar' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Back to the list', onclick: () => { ui.open = false; ui.ev = null; draw() } }, icon('back', 28)), h('span', {}, VIEWS[ui.view])), h('div', { class: 'body' }, title, info, group || '', gone || '', cols));
+  else box.replaceChildren(title, info, group || '', gone || '', cols);
   grow(title);
   ($('#entry .body') ?? box).scrollTop = box.dataset.id === id ? top : 0; box.dataset.id = id;
 }

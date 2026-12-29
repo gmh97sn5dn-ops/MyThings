@@ -25,6 +25,7 @@ A slim getting-things-done app for one person: inbox, today, diary, planned task
 | `crm.js`, `funnel.js` | Funnels: companies, their next steps, interactions and shared documents |
 | `sw.js` | Offline use and updates |
 | `appointments.js`, `ical.js` | Reading calendar files |
+| `series.js` | Recognising repeated appointments, which share notes and to-dos |
 | `fetcher.js`, `calendar-job.mjs`, `nacl.js` | Reading calendar links through the private repository |
 
 `ical.js` is [ical.js](https://github.com/kewisch/ical.js) 2.2.1, licence MPL-2.0. `nacl.js` is [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) 1.0.3 (public domain) with BLAKE2b from [blakejs](https://github.com/dcposch/blakejs) 1.2.1 (MIT).

@@ -2,7 +2,7 @@
    except for the calendar link (shortened titles and times), if you switch it on.
    files/<id>.json   one file with its tasks and appointments, encrypted. Its name and user name are readable.
    calendars/        requests and answers of the calendar job (fetcher.js), encrypted */
-import { gh, why, put, list, blob } from './github.js'; import * as fetcher from './fetcher.js'; import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
+import { findSeries, seriesNotes, repeatKey, shares } from './series.js'; import { gh, why, put, list, blob } from './github.js'; import * as fetcher from './fetcher.js'; import * as kv from './store.js'; import * as c from './crypto.js'; import * as vault from './vault.js';
 import { appointments } from './appointments.js'; import { merge, differs, baseOf, blank, calendarFile, uid, withOwn, linkTo } from './model.js';
 export const state = { text: '', bad: false, box: null, gone: false, on() { }, events: new Map() };
 const tell = (text, bad = false) => { state.text = text; state.bad = bad; state.on() };
@@ -55,7 +55,9 @@ async function run(me) {
 /* Appointments are kept as meta "cal:<id>" = {name, read, events, texts}. Places and notes are in "texts", once each, because repeated
    appointments share them; "text" is the number of an appointment's entry. Tasks move along with their appointment.
    Your own title and notes are kept apart, as meta "ev:<appointment>" (see withOwn in model.js), so a refresh never touches them.
-   "last" is the appointment as the calendar last had it, for when it is gone from there. */
+   "last" is the appointment as the calendar last had it, for when it is gone from there.
+   Notes of a repeated appointment belong to its series, as meta "series:<key>" = {notes} (see series.js); "solo:<appointment>" keeps one out of it.
+   Such appointments have "series" = the keys, or "apart" = the keys if kept out, and "count". */
 export const calendars = d => Object.entries(d.meta).filter(([k, x]) => k.startsWith('cal:') && x.v).map(([k, x]) => ({ id: k.slice(4), ...x.v })).sort((a, b) => a.name.localeCompare(b.name));
 /* Each calendar has a colour, without red and yellow, which mean overdue and urgent. Chosen ones are in meta "colors" = {<id>: name};
    the others get the first free one. */
@@ -71,16 +73,30 @@ export function readCalendars() {
   const me = vault.v, events = new Map(); if (!me) return; const all = calendars(me.data), colors = colorsOf(me.data), own = id => me.data.meta['ev:' + id]?.v;
   for (const k of all) for (const { text, ...e } of k.events) { const [place = '', notes = ''] = k.texts?.[text] ?? []; events.set(e.id, withOwn({ ...e, place, notes, cal: k.name, color: colors[k.id] }, own(e.id))) }
   for (const [key, { v: o }] of Object.entries(me.data.meta)) if (key.startsWith('ev:') && o && !events.has(key.slice(3)) && all.some(k => key.startsWith(`ev:${k.id}|`))) events.set(key.slice(3), withOwn({ ...o.last, color: colors[all.find(k => key.startsWith(`ev:${k.id}|`)).id], missing: true }, o));
+  const calOf = id => all.find(k => id.startsWith(k.id + '|'))?.id ?? '', meta = me.data.meta, found = findSeries([...events.values()].map(e => ({ ...(e.source ?? e), id: e.id, cal: calOf(e.id) })));
+  for (const [id, { keys, ids }] of found) {
+    const e = events.get(id), solo = i => meta['solo:' + i]?.v; if (solo(id)) { e.apart = keys; continue }
+    const own = ids.filter(i => !solo(i)), notes = seriesNotes(meta, keys, own); Object.assign(e, { series: keys, count: own.filter(i => !events.get(i).missing).length, mine: notes });
+  }
   state.events = events;
-  for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || (e.end || '') !== (t.ev.end ?? '') || e.title !== t.ev.title)) vault.edit(id, { ev: { ...t.ev, ...linkTo(e) } }) }
+  for (const [id, t] of Object.entries(me.data.items)) { const e = t.ev && !t.done && events.get(t.ev.id); if (e && (e.start !== t.ev.at || (e.end || '') !== (t.ev.end ?? '') || e.title !== t.ev.title || String(e.series ?? '') !== String(t.ev.series ?? ''))) vault.edit(id, { ev: { ...t.ev, ...linkTo(e) } }) }
 }
 /* An appointment, also one that is only known from a task that is tied to it */
 export function eventOf(id) {
-  const e = state.events.get(id); if (e || !vault.v) return e; const t = Object.values(vault.v.data.items).find(t => t.ev?.id === id);
-  return t && { id, title: t.ev.title, start: t.ev.at, end: t.ev.end ?? '', allDay: t.ev.allDay, place: '', notes: '', cal: '', missing: true };
+  const e = state.events.get(id); if (e || !vault.v) return e; const t = Object.values(vault.v.data.items).find(t => t.ev?.id === id), series = t && (t.ev.series ?? (repeatKey(id) && !vault.meta('solo:' + id) ? [repeatKey(id)] : undefined));
+  return t && { ...(series && { series, mine: seriesNotes(vault.v.data.meta, series, [id]) }), id, title: t.ev.title, start: t.ev.at, end: t.ev.end ?? '', allDay: t.ev.allDay, place: '', notes: '', cal: '', missing: true };
 }
+/* Takes an appointment out of its series, with a copy of the notes, or back into it */
+export function setApart(id, on) {
+  const e = eventOf(id), keys = e?.series ?? e?.apart; if (!keys) return; const mine = e.mine ?? '', pairs = [['solo:' + id, on || null]];
+  if (!on) { const notes = seriesNotes(vault.v.data.meta, keys, findIds(keys)); if (mine.trim() && !notes.includes(mine.trim())) pairs.push(...keys.map(k => ['series:' + k, { notes: [notes, mine].filter(Boolean).join('\n\n') }])) }
+  vault.put(pairs); readCalendars(); if (on) changeEvent(id, { notes: mine });
+}
+const findIds = keys => [...state.events.values()].filter(e => shares(e.series, keys)).map(e => e.id);
 export function changeEvent(id, patch) { // patch: title or notes; empty = as in the calendar
-  const e = eventOf(id); if (!e) return; const { missing, color, ...last } = e.source ?? e, { title, notes } = { ...vault.meta('ev:' + id), ...patch }, own = { ...(title && title !== last.title && { title }), ...(notes && { notes }) };
+  const e = eventOf(id); if (!e) return;
+  if (e.series && 'notes' in patch) { vault.put(e.series.map(k => ['series:' + k, { notes: patch.notes }])); readCalendars(); if (Object.keys(patch).length === 1) return; const { notes, ...rest } = patch; patch = rest }
+  const { missing, color, series, apart, count, ...last } = e.source ?? e, { title, notes } = { ...vault.meta('ev:' + id), ...patch }, own = { ...(title && title !== last.title && { title }), ...(notes && { notes }) };
   vault.setMeta('ev:' + id, Object.keys(own).length ? { ...own, last } : null); readCalendars(); vault.busy(); vault.on.change();
 }
 export function keepCalendar(id, name, text, mark) { // a calendar file as text
